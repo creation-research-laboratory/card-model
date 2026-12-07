@@ -17,6 +17,10 @@ These tests pin behavior for explicit numeric inputs only, so they were
 unaffected by both changes.
 """
 
+from functools import lru_cache
+from pathlib import Path
+from statistics import median
+
 import numpy as np
 import pytest
 
@@ -24,6 +28,16 @@ from card import (
     AGE_OF_EARTH,
     GeneralModel,
     GeneralModelParams,
+)
+from card.calibrate import solve_flood_rate
+from card.chronology import Chronology
+from card.ranges import (
+    days_after_onset,
+    load_dataset,
+    map_intervals,
+    rate_bins,
+    window_for,
+    years_after_flood,
 )
 
 
@@ -220,3 +234,171 @@ def test_flood_only_matches_analytic_solution(lambda_F, k_PF, t_F, true_age,
     # above to near machine precision.  The old 2e-3 tolerance existed only to
     # accommodate quad's misplacement of the Flood spike.
     assert model.forward_age(true_age) == pytest.approx(expected, rel=1e-12)
+
+
+# ----------------------------------------------------------------------------
+# Fossil ranges: the tables in fossil_series_plan.md §2.4, §2.5, §2.7 and §2.8
+# ----------------------------------------------------------------------------
+#
+# These are the numbers the fossil-range feature asserts.  They come from the
+# bundled PBDB datasets (`web/data/*-pbdb.json`, each rebuilt from a committed
+# snapshot, so they cannot drift) mapped through the web app's presets: 541 Ma
+# at the Flood's onset, a post-Flood boundary at its end, 12 ka at the end of
+# the Ice Age, Masoretic.
+#
+# The Proboscidea in-Flood counts differ from the plan's first draft, which
+# counted a FAD lying exactly on the Flood's end as inside it whenever the
+# root finder happened to land on its old side.  card.ranges puts such a FAD
+# after the Flood, deterministically, and `on_end` pins how many there are.
+
+PBDB = Path(__file__).resolve().parent.parent / "web" / "data"
+MASORETIC = Chronology()
+PRESET_BOUNDARIES = {          # web/presets/presets.json, post_flood_boundaries
+    "pt": 251.902e6, "kpg": 66e6, "pe": 56e6, "eo": 33.9e6,
+    "om": 23.03e6, "mp": 5.333e6, "nq": 2.58e6,
+}
+
+
+@lru_cache(maxsize=None)
+def preset_model(boundary):
+    return solve_flood_rate(
+        pre_flood_secular_age=541e6,
+        post_flood_secular_age=PRESET_BOUNDARIES[boundary],
+        ice_age_secular_age=12000.0,
+        chronology=MASORETIC).model
+
+
+@lru_cache(maxsize=None)
+def bundled(name):
+    return load_dataset(PBDB / f"{name}-pbdb.json")
+
+
+@lru_cache(maxsize=None)
+def mapped(name, boundary, policy):
+    return map_intervals(preset_model(boundary), MASORETIC,
+                         bundled(name).intervals, policy)
+
+
+def per_window_year(rows, window):
+    """§2.5's aggregate: ranges / window length.  Flat, and that is the point."""
+    oldest, youngest = window.true_age_span
+    return sum(r.in_range for r in rows) / (oldest - youngest)
+
+
+def peak_post_flood_rate(rows):
+    return max(b.origination_rate for b in rate_bins(rows, MASORETIC)
+               if b.phase == "post_flood")
+
+
+# boundary: (oldest FAD, BP; FADs inside the Flood; FADs exactly on its end;
+#            ranges per window-year)
+PROBOSCIDEA_MAXIMUM = {
+    "pt": (4137.24, 0, 0, 0.052),
+    "kpg": (4376.50, 0, 0, 0.050),
+    "pe": (4399.49, 1, 3, 0.049),
+    "eo": (4399.71, 16, 2, 0.049),
+    "om": (4399.76, 57, 0, 0.049),
+    "mp": (4399.82, 132, 15, 0.049),
+    "nq": (4399.84, 169, 35, 0.049),
+}
+
+
+@pytest.mark.parametrize("boundary", PROBOSCIDEA_MAXIMUM)
+def test_proboscidea_is_relocated_not_stretched(boundary):
+    oldest, in_flood, on_end, rate = PROBOSCIDEA_MAXIMUM[boundary]
+    rows = mapped("proboscidea", boundary, "maximum")
+    window = window_for(rows, MASORETIC)
+    assert max(r.fad_true_age for r in rows) == pytest.approx(oldest, abs=5e-3)
+    assert window.in_flood == in_flood
+    assert window.post_flood == 217 - in_flood
+    assert sum(r.fad_true_age == MASORETIC.flood_end_age
+               for r in rows) == on_end
+    assert round(per_window_year(rows, window), 3) == rate
+
+
+def test_proboscidea_at_kpg_is_binned_after_the_flood():
+    rows = mapped("proboscidea", "kpg", "maximum")
+    post = [b for b in rate_bins(rows, MASORETIC) if b.phase == "post_flood"]
+    assert [b.originations for b in post] == [0, 0, 12, 120, 79, 6, 0]
+    peak = max(post, key=lambda b: b.origination_rate)
+    assert (peak.lo, peak.hi) == (100.0, 500.0)
+    assert peak.origination_rate == pytest.approx(0.300)
+    window = window_for(rows, MASORETIC)
+    assert window.layout == "post_flood"
+    assert window.post_flood_scale == "log"
+    assert window.post_flood_years == (pytest.approx(22.50, abs=5e-3), 4399.0)
+
+
+# boundary: (FADs inside the Flood, peak post-Flood origination rate per year)
+TESTUDINES_MIDPOINT = {
+    "pt": (0, 1.758),
+    "kpg": (346, 3.667),
+    "pe": (414, 1.956),
+    "eo": (609, 0.778),
+    "om": (673, 0.700),
+    "mp": (885, 0.500),
+    "nq": (950, 0.133),
+}
+
+
+@pytest.mark.parametrize("boundary", TESTUDINES_MIDPOINT)
+def test_testudines_aggregate_is_flat_while_its_distribution_moves(boundary):
+    in_flood, peak = TESTUDINES_MIDPOINT[boundary]
+    rows = mapped("testudines", boundary, "midpoint")
+    window = window_for(rows, MASORETIC)
+    assert window.in_flood == in_flood
+    assert round(per_window_year(rows, window), 3) == 0.240
+    assert peak_post_flood_rate(rows) == pytest.approx(peak, abs=5e-4)
+    assert window.layout == ("post_flood" if in_flood == 0 else "split")
+
+
+def test_testudines_in_flood_fads_at_kpg():
+    rows = mapped("testudines", "kpg", "midpoint")
+    days = [days_after_onset(r.fad_true_age, MASORETIC) for r in rows
+            if r.fad_true_age > MASORETIC.flood_end_age]
+    assert len(days) == 346
+    assert (min(days), median(days), max(days)) == (
+        pytest.approx(37, abs=0.5), pytest.approx(120, abs=0.5),
+        pytest.approx(237, abs=0.5))
+
+
+# boundary: (FADs inside the Flood, LADs inside it, layout)
+AMMONOIDEA_MIDPOINT = {
+    "pt": (715, 697, "split"),
+    "kpg": (2836, 2833, "split"),
+    "pe": (2836, 2836, "flood"),
+    "eo": (2836, 2836, "flood"),
+    "om": (2836, 2836, "flood"),
+    "mp": (2836, 2836, "flood"),
+    "nq": (2836, 2836, "flood"),
+}
+
+
+@pytest.mark.parametrize("boundary", AMMONOIDEA_MIDPOINT)
+def test_ammonoidea_lives_and_dies_inside_the_flood(boundary):
+    in_flood, lads_inside, layout = AMMONOIDEA_MIDPOINT[boundary]
+    rows = mapped("ammonoidea", boundary, "midpoint")
+    window = window_for(rows, MASORETIC)
+    assert window.in_flood == in_flood
+    assert sum(r.lad_true_age >= MASORETIC.flood_end_age
+               for r in rows) == lads_inside
+    assert window.layout == layout
+
+
+def test_ammonoidea_at_kpg_in_doubling_day_bins():
+    rows = mapped("ammonoidea", "kpg", "midpoint")
+    flood = [b for b in rate_bins(rows, MASORETIC) if b.phase == "flood"]
+    #                      0-1 1-3 3-7 7-14 14-30 30-60 60-120 120-240 240-
+    assert [b.originations for b in flood] == [0, 0, 0, 38, 500, 1313, 933,
+                                               52, 0]
+    assert [b.extinctions for b in flood] == [0, 0, 0, 21, 454, 1314, 911,
+                                              133, 0]
+    assert not any(b.turnover_resolved for b in flood if b.originations)
+    assert flood[5].origination_rate == pytest.approx(43.77, abs=5e-3)
+
+    first_fad = max(r.fad_true_age for r in rows)
+    last_lad = min(r.lad_true_age for r in rows)
+    assert days_after_onset(first_fad, MASORETIC) == pytest.approx(11.75,
+                                                                   abs=5e-3)
+    assert years_after_flood(last_lad, MASORETIC) == pytest.approx(16.40,
+                                                                   abs=5e-3)

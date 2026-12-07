@@ -281,6 +281,10 @@ is the model in `src/` at the commit that deployed it.
 | --- | --- |
 | `presets/presets.json` | single source of truth; read by TS and Python |
 | `tools/generate_precomputed.py` | emits the first-paint layer; `--check` guards staleness |
+| `tools/fetch_pbdb.py` | fetches fossil FAD/LAD data from PBDB; `--check` rebuilds offline from snapshots |
+| `data/pbdb-datasets.json` | which clades are bundled, by PBDB taxon id, at which rank |
+| `data/*-pbdb.json` | generated, **committed** — the bundled `card.ranges/1` datasets |
+| `data/pbdb/*.snapshot.json.gz` | the raw PBDB responses each dataset is built from |
 | `tools/build_wheel.sh` | builds the `card` wheel from this repo |
 | `tools/vendor-pyodide.mjs` | copies the runtime out of `node_modules` |
 | `src/model/` | `ModelSource` and its two implementations |
