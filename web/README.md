@@ -43,7 +43,7 @@ The headless tests use `DirectTransport` in Node, so it is still the only thing
 that exercises the Worker path by hand, and it is where the Phase 2 boot stall
 would be reproduced.
 
-## The three charts
+## The charts
 
 **Apparent age vs. true age** mirrors `card.plotting.plot_age_comparison`: two
 series on log-log axes, the model against the constant-rate reference where
@@ -81,6 +81,21 @@ A duration is the difference of two inverse ages that agree to four or five
 significant figures; interpolating at the precomputed layer's ~0.03% would put
 13.7% error on the Silurian. Unit boundaries live in `data/ics-units.json` and
 are **provisional** until checked against the published ICS chart.
+
+**Fossil ranges in young-earth time** (`TaxonRangeChart`) maps a FAD/LAD
+dataset through the calibration — Proboscidea, Testudines or Ammonoidea from
+PaleobioDB, fetched on selection from `data/*-pbdb.json`. One row per family or
+order, expanding to one per taxon (capped at 100, then "show more"); a bar from
+first appearance to last, whiskers for the brackets, a point where the two are
+one instant. When ranges sit on both sides of the Flood's end the axis splits
+into two panels sharing the rows — the Flood in days, the era after it in
+years, never converted into each other — with widths following the data.
+Which layout and scale to use comes from `card.ranges.window_for`; the
+geometry is `src/charts/rangeLayout.ts`. Colour encodes one thing, whether a
+range begins inside the Flood or after it, using the same two validated slots.
+A band above the rows shows standing diversity per rate bin. Extent and scale
+toggles re-window locally through the `ranges.ts` port, with no round trip to
+the source.
 
 Colors are the first two categorical slots of the reference palette, validated
 in both modes: worst CVD separation ΔE 24.7 light / 26.8 dark against a ≥ 8
@@ -317,7 +332,7 @@ is the model in `src/` at the commit that deployed it.
 | `tools/vendor-pyodide.mjs` | copies the runtime out of `node_modules` |
 | `src/model/` | `ModelSource` and its two implementations; `ranges.ts`, the port of `card.ranges` |
 | `src/worker/` | Pyodide runtime, transports, and `bridge.py` |
-| `src/charts/` | the three figures, plus the breakpoint markers |
+| `src/charts/` | the four figures, the breakpoint markers, and `rangeLayout.ts` (the fossil chart's geometry) |
 | `src/ui/` | the shell, the panels, and the persisted preferences |
 | `public/precomputed.json` | generated, **committed** — deployed content |
 | `spike/` | the Phase 2 go/no-go measurements |

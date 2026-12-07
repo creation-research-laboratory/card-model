@@ -27,6 +27,7 @@
 
 import type { Calibration, Constraint, GeneralParams } from "../model/types.js";
 import { DAYS_PER_YEAR } from "../model/ranges.js";
+import { formatDuration } from "./format.js";
 
 export type MarkerKind = "rate" | "anchor" | "reference";
 
@@ -283,4 +284,47 @@ export function groupMarkers(
     }
   }
   return groups;
+}
+
+/**
+ * Names for a cluster of markers: what happens, and where.
+ *
+ * `t_F` and `t_F2` always cluster, and "Flood begins / Flood ends" is a poor
+ * label for a mark three pixels wide. When every label in the group opens with
+ * the same word, that word plus the span it covers says it better.
+ *
+ * The second line is the point of the whole exercise. `t_F2` is the
+ * Flood/post-Flood contact, which is the boundary the reader selected — so the
+ * band has to name it. A label reading only "Flood (1 yr)" hid the fact that
+ * the exponential handover happens exactly at K/Pg (or N/Q).
+ */
+export function labelForGroup(markers: readonly Marker[]): {
+  primary: string; secondary?: string; displaced: boolean;
+} {
+  const contacts = markers
+    .map((m) => m.boundary ?? m.displaced)
+    .filter((b): b is string => Boolean(b))
+    .map(abbreviate);
+  // Groups arrive sorted by pixel, and the axis runs oldest-left, so joining
+  // in order reads the way the figure does.
+  const secondary = contacts.length ? contacts.join(" → ") : undefined;
+  // A contact the model has been moved off is still worth naming — the reader
+  // needs to see *which* one drifted — but it must not read as a fact.
+  const displaced = markers.some((m) => m.displaced);
+
+  if (markers.length === 1) {
+    return { primary: markers[0].label, secondary, displaced };
+  }
+
+  const first = markers.map((m) => m.label.split(" ")[0]);
+  if (first.every((w) => w === first[0])) {
+    const span = Math.abs(markers[0].trueAge - markers[markers.length - 1].trueAge);
+    return {
+      primary: span > 0 ? `${first[0]} (${formatDuration(span)})` : first[0],
+      secondary, displaced,
+    };
+  }
+  return {
+    primary: markers.map((m) => m.label).join(" / "), secondary, displaced,
+  };
 }

@@ -3,7 +3,7 @@
 Testing speciation rates against the CARD model, and the generic upload path
 that makes it possible for data other than fossils.
 
-Status: **phases A–C built** on `feat/fossil-ranges` (§6); D–F not started. Written 2026-12-07 against `main` at
+Status: **phases A–D built** on `feat/fossil-ranges` (§6); E–F not started. Written 2026-12-07 against `main` at
 937c036, `card` 0.1.0. Revised twice the same day: to add a clade crossing the
 K/Pg (§2.7), then one that originates and dies out entirely inside the Flood
 (§2.8). Their measurements changed the window, the rate bins, the range policy
@@ -926,6 +926,46 @@ in both sources, as §5.1 describes.
   pairs, by one to five ranges moved between adjacent bins, never more.
 - Pyodide, mapping at K/Pg in Node (median of 3): Proboscidea 16 ms,
   Testudines 61 ms, Ammonoidea 150 ms, about five times CPython's 30 ms.
+
+**Phase D is built.** `web/src/charts/TaxonRangeChart.tsx`, with its
+geometry in `rangeLayout.ts`, as §5.2 describes, below the geologic column.
+
+- Checked in the browser for both chronologies × all seven boundaries × all
+  three datasets: Proboscidea renders everywhere (`post_flood` at P-T and
+  K/Pg, `split` from P-E down), Testudines splits from K/Pg down, Ammonoidea
+  splits at P-T and K/Pg and takes the `flood` layout from P-E down, and no
+  combination scrolls horizontally.
+- `rangeLayout.test.ts` (20 tests) pins the geometry on real presets: the
+  Flood's-end tie (a FAD there is drawn at the start of the post-Flood panel,
+  a LAD at the end of the Flood panel), clipping, monotone placement across
+  the break, split widths and the 20% floor, the colour census against the
+  package's, the expansion cap. `TaxonRangeChart.test.tsx` (8) renders it:
+  collapse and expand by click and keyboard, "show more", points, the extent
+  and scale toggles, and a hand-written three-row file with a range older
+  than the calibration.
+- Bundled datasets load through `web/src/model/bundledDatasets.ts`, listed
+  from `pbdb-datasets.json` and emitted as hashed assets fetched on
+  selection, then parsed by `parseDataset` like an upload. A minimal picker
+  sits in the chart's caption; phase E adds upload beside it.
+
+Departures from §5.2, each for a reason found while building it:
+
+- **One scale toggle per panel**, not one for the post-Flood panel. In a
+  split layout the two panels often want different scales — Ammonoidea at
+  K/Pg wants log days and linear years — and a single toggle governed the
+  panel that had three genera in it.
+- **The ungrouped rows sort last**, whatever their first appearance. "no
+  family" in Proboscidea holds the oldest FAD and sorted first, where it
+  read as a family.
+- **Small files open expanded.** A dataset of 40 ranges or fewer, or with a
+  single group, starts expanded: a three-row upload would otherwise open as
+  one opaque row.
+- **The hover detail is sticky** at the bottom of the charts column, because
+  an expanded Ammonitida is thousands of pixels tall and the detail block sat
+  below it.
+- **Range policy is not yet a control.** The chart shows the midpoint policy;
+  `ModelSource.intervals` already takes `policy`, so the control is a small
+  addition, best made with the upload panel in E.
 
 CLI parity, following the `card series` precedent: `card ranges <dataset>
 --config <run.yaml>` emitting the same CSV the browser downloads, pinned

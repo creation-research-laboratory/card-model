@@ -28,6 +28,12 @@
      constant-rate reference's colour would read as that series. */
   --marker: #7b5ea7;
 
+  /* Fossil ranges: where a range begins. The validated categorical slots,
+     named for the job, so a mode swap re-steps them with everything else. */
+  --phase-flood: var(--series-1);
+  --phase-post: var(--series-2);
+  --phase-pre: var(--text-muted);
+
   --grid: #e6e6e2;
   --warn: #9a6700;
   --ok: #1a7f37;
@@ -408,3 +414,44 @@ dl.readout.stacked dd { padding-left: .1rem; }
   color: var(--text-secondary);
   line-height: 1.45;
 }
+
+/* ------------------------------------------------------------ fossil ranges */
+
+.range-controls {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem;
+  margin-top: .5rem;
+}
+.range-controls label.field { margin: 0; }
+.range-controls select { font-size: .82rem; }
+.legend-swatch {
+  width: 10px; height: 10px; border-radius: 2px; flex: none;
+}
+.legend-point {
+  width: 8px; height: 8px; border-radius: 50%; flex: none;
+  background: var(--text-secondary);
+}
+.axis-break { stroke: var(--text-muted); stroke-width: 1.2; fill: none; }
+.range-whisker { stroke: var(--text-muted); stroke-width: 1; fill: none; }
+.range-group, .range-more { cursor: pointer; }
+.range-group:focus, .range-more:focus { outline: none; }
+.range-group:focus-visible > rect:first-child,
+.range-more:focus-visible > rect:first-child {
+  stroke: var(--series-1); stroke-width: 2; fill: var(--surface-2);
+}
+.range-group-label { fill: var(--text-primary); }
+.range-member-label { font-style: italic; }
+.range-more text { fill: var(--text-secondary); text-decoration: underline; }
+/* Stays on screen while the reader scrolls a long expanded list: the row
+   being hovered may be thousands of pixels above the figure's end. */
+.range-detail {
+  min-height: 4.2rem;
+  position: sticky; bottom: 0; z-index: 1;
+  background: var(--surface-1);
+  border-top: 1px solid var(--border);
+  padding-top: .4rem;
+  /* The charts column has bottom padding, inside which the sticky block
+     stops; this covers it, so rows do not show through underneath. */
+  box-shadow: 0 1.5rem 0 var(--surface-1);
+}
+.scale-control { display: inline-flex; align-items: center; gap: .4rem; }
+.scale-control-label { font-size: .78rem; color: var(--text-secondary); }
