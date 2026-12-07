@@ -24,6 +24,7 @@ from card.calibrate import solve_flood_rate
 from card.chronology import Chronology
 from card.models import GeneralModel, GeneralModelParams
 from card.series import SeriesConstraint, sample_ages, to_csv
+from card import ranges
 from card.parameters import (
     parameter_specs,
     split_fixed_and_free,
@@ -31,7 +32,8 @@ from card.parameters import (
 )
 
 __all__ = ["calibrate", "series", "lambda_history", "geologic_column",
-           "forward_age", "inverse_age", "schema", "environment"]
+           "forward_age", "inverse_age", "map_intervals", "schema",
+           "environment"]
 
 
 #: Relative offset used to place a sample just past a discontinuity.  Large
@@ -324,6 +326,110 @@ def inverse_age(request_json: str) -> str:
             value = model.inverse_age(float(request["secularAge"]),
                                       chronology.present_date)
             return _ok({"value": value}, caught)
+    except Exception as exc:  # noqa: BLE001
+        return _error(exc)
+
+
+def _pair(values):
+    return None if values is None else list(values)
+
+
+def map_intervals(request_json: str) -> str:
+    """
+    Fossil ranges -- any labelled secular-age intervals -- in young-earth time.
+
+    `card.ranges` does all of it: the mapping under a range policy, the window
+    the data needs, and the rate bins.  The browser's precomputed layer has a
+    TypeScript port of the window and bin logic, which the live suite holds to
+    exactly this output.
+
+    The intervals arrive in years, already parsed and validated by the
+    browser, and are validated again here by `IntervalDataset`, because the
+    package does not trust its callers.  Only numbers come back, one row per
+    interval in input order: the labels, groups and ids are the caller's
+    already, and for the 2,836 ammonoid genera echoing them would roughly
+    double the payload crossing the worker boundary.
+    """
+    try:
+        request = json.loads(request_json)
+        chronology = _chronology(request["chronology"])
+        model = GeneralModel(GeneralModelParams.from_dict(request["params"]))
+        dataset = request["dataset"]
+        intervals = ranges.IntervalDataset(
+            label=str(dataset.get("label") or "dataset"),
+            clade_extinct=bool(dataset.get("cladeExtinct", False)),
+            intervals=tuple(
+                ranges.Interval(
+                    label=row["label"],
+                    group=row.get("group"),
+                    id=row.get("id"),
+                    extant=row.get("extant"),
+                    occurrences=row.get("occurrences"),
+                    fad_early=row["fadEarly"],
+                    fad_late=row["fadLate"],
+                    lad_early=row["ladEarly"],
+                    lad_late=row["ladLate"],
+                )
+                for row in dataset["intervals"]
+            ),
+        ).intervals
+
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            mapped = ranges.map_intervals(
+                model, chronology, intervals,
+                str(request.get("policy", "midpoint")))
+            window = ranges.window_for(
+                mapped, chronology, str(request.get("extent", "data")))
+            bins = ranges.rate_bins(
+                mapped, chronology,
+                flood_bins=(ranges.FLOOD_BINS
+                            if chronology.flood_duration > 0 else ()))
+            return _ok({
+                "intervals": [{
+                    "fadSecularAge": m.fad_secular_age,
+                    "ladSecularAge": m.lad_secular_age,
+                    "inRange": m.in_range,
+                    "fadTrueAge": m.fad_true_age,
+                    "ladTrueAge": m.lad_true_age,
+                    "fadBracketTrue": _pair(m.fad_bracket_true),
+                    "ladBracketTrue": _pair(m.lad_bracket_true),
+                    "durationTrue": m.duration_true,
+                    "acceleration": m.acceleration,
+                } for m in mapped],
+                "window": {
+                    "extent": window.extent,
+                    "layout": window.layout,
+                    "trueAgeSpan": list(window.true_age_span),
+                    "floodDays": _pair(window.flood_days),
+                    "postFloodYears": _pair(window.post_flood_years),
+                    "floodScale": window.flood_scale,
+                    "postFloodScale": window.post_flood_scale,
+                    "visible": window.visible,
+                    "clippedOld": window.clipped_old,
+                    "clippedYoung": window.clipped_young,
+                    "outOfRange": window.out_of_range,
+                    "preFlood": window.pre_flood,
+                    "inFlood": window.in_flood,
+                    "postFlood": window.post_flood,
+                },
+                "bins": [{
+                    "phase": b.phase,
+                    "lo": b.lo,
+                    "hi": b.hi,
+                    "originations": b.originations,
+                    "extinctions": b.extinctions,
+                    "originationRate": b.origination_rate,
+                    "extinctionRate": b.extinction_rate,
+                    "standingDiversity": b.standing_diversity,
+                    "medianDuration": b.median_duration,
+                    "turnoverResolved": b.turnover_resolved,
+                } for b in bins],
+                "constants": {
+                    "daysPerYear": ranges.DAYS_PER_YEAR,
+                    "boundaryRtol": ranges.BOUNDARY_RTOL,
+                },
+            }, caught)
     except Exception as exc:  # noqa: BLE001
         return _error(exc)
 
