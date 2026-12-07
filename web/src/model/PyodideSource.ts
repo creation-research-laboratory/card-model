@@ -18,7 +18,13 @@ import {
   type GeneralParams,
   type GeologicColumn,
   type GeologicUnit,
+  type IntervalDataset,
+  type IntervalOptions,
   type LambdaSeries,
+  type MappedInterval,
+  type MappedSeries,
+  type RangeWindow,
+  type RateBin,
   type Series,
   ModelError,
   UnsupportedRequestError,
@@ -242,6 +248,42 @@ export class PyodideSource implements ModelSource {
       })),
     );
     return { ...payload, exact: true };
+  }
+
+  async intervals(
+    calibration: Calibration,
+    dataset: IntervalDataset,
+    { policy = "midpoint", extent = "data" }: IntervalOptions = {},
+  ): Promise<MappedSeries> {
+    type Row = Omit<MappedInterval,
+      "label" | "group" | "id" | "extant" | "occurrences" | "zeroLength">;
+    const payload = this.unwrap<{
+      intervals: Row[]; window: RangeWindow; bins: RateBin[];
+    }>(await this.transport.call("map_intervals", JSON.stringify({
+      chronology: calibration.chronology,
+      params: calibration.params,
+      dataset: {
+        label: dataset.label,
+        cladeExtinct: dataset.cladeExtinct,
+        intervals: dataset.intervals,
+      },
+      policy,
+      extent,
+    })));
+    // The bridge sends numbers only, in input order; the names are ours.
+    const intervals = payload.intervals.map((row, i): MappedInterval => {
+      const iv = dataset.intervals[i];
+      return {
+        label: iv.label,
+        group: iv.group,
+        id: iv.id,
+        extant: dataset.cladeExtinct && iv.extant === true ? false : iv.extant,
+        occurrences: iv.occurrences,
+        ...row,
+        zeroLength: row.fadSecularAge === row.ladSecularAge,
+      };
+    });
+    return { intervals, window: payload.window, bins: payload.bins, policy, exact: true };
   }
 
   async forwardAge(calibration: Calibration, trueAge: number): Promise<number> {

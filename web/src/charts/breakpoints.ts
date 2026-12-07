@@ -26,18 +26,19 @@
  */
 
 import type { Calibration, Constraint, GeneralParams } from "../model/types.js";
+import { DAYS_PER_YEAR } from "../model/ranges.js";
 
 export type MarkerKind = "rate" | "anchor" | "reference";
 
 /**
  * Julian year, matching `formatDuration` and the decay chart's day counts.
  *
- * The package never converts days to years — its Flood is one year and it does
- * not subdivide it — so this convention belongs to the web layer, and all
- * three uses have to agree or a bar reading "69 days" would sit on the wrong
- * side of a marker reading "40 days".
+ * Defined once, in the model layer, because `card.ranges` now bins the Flood
+ * year in days too and the two have to agree: otherwise a fossil range
+ * reading "69 days" would sit on the wrong side of a marker reading "70
+ * days". The live suite checks it against the package's own constant.
  */
-export const DAYS_PER_YEAR = 365.25;
+export { DAYS_PER_YEAR };
 
 /**
  * Days into the Flood year worth marking, from the Flood account.

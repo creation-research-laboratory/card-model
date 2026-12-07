@@ -3,7 +3,7 @@
 Testing speciation rates against the CARD model, and the generic upload path
 that makes it possible for data other than fossils.
 
-Status: **phases A and B built** on `feat/fossil-ranges` (§6); C–F not started. Written 2026-12-07 against `main` at
+Status: **phases A–C built** on `feat/fossil-ranges` (§6); D–F not started. Written 2026-12-07 against `main` at
 937c036, `card` 0.1.0. Revised twice the same day: to add a clade crossing the
 K/Pg (§2.7), then one that originates and dies out entirely inside the Flood
 (§2.8). Their measurements changed the window, the rate bins, the range policy
@@ -247,6 +247,14 @@ the ammonoid genera last a median 54 hours, and the grid's largest gap in days
 In-Flood positions stay within 1.8 hours. For in-Flood durations, an absolute
 bound in hours is the honest statement, and phase C has to measure it across
 all 70 presets rather than this one.
+
+*Phase C measured it.* Across all 70 presets the bundled datasets' in-Flood
+ages are within 9.0 hours of the live model, and the middle of every in-Flood
+grid segment — where an upload could land worst — within 17.4 hours, nine
+days before the end of an N/Q Flood. After the Flood, positions are within
+0.047%. The claim is set at 24 hours and 0.1% (§6). One preset understated
+the in-Flood error tenfold, so the decision to measure them all was right;
+the conclusion above stands.
 
 *Correction.* Earlier versions of this section measured with linear
 interpolation, which the app does not use. That overstated the error: 92
@@ -699,11 +707,11 @@ rule it did not foresee:
   reaching the bin's width.
 - `DAYS_PER_YEAR = 365.25`, with `days_after_onset` and `years_after_flood`.
   `breakpoints.ts` says the package never converts days to years; it now
-  does, with the same constant, and phase C's live test should pin that.
+  does, with the same constant, and phase C's live test pins it (`daysPerYear`).
 - Mapping caches by secular value. Bounds are bin edges and repeat heavily,
   so the 2,836 ammonoid genera need 419 root finds rather than 17,016: about
   30 ms per mapping, window and bins in CPython, against 380 ms for the
-  uncached midpoints alone (§9). Pyodide is still unmeasured.
+  uncached midpoints alone (§9). In Pyodide it is 150 ms (§6, phase C).
 
 ### 4.1 Tests
 
@@ -888,9 +896,42 @@ additions listed there.
 - Exported lazily from `card`, documented at `docs/api/ranges.md`, and
   described in `CLAUDE.md`.
 
+**Phase C is built.** `bridge.py:map_intervals`, and `ModelSource.intervals`
+in both sources, as §5.1 describes.
+
+- `web/src/model/ranges.ts` ports what the precomputed source needs from
+  `card.ranges`: parsing, policies, the true-age map with the boundary snap,
+  the window and the rate bins. It is the first model logic in TypeScript,
+  so it is held to the package exactly — see the logic test below. Only the
+  inverse is interpolated.
+- `ranges.test.ts` (68 unit tests) covers parsing and the rules on
+  hand-placed rows, and the precomputed layouts of §2.4/§2.7/§2.8.
+- `ranges.live.test.ts` (10 tests, ~30 s) asks two separate questions.
+  *Logic*: fed the package's own mapped ages, do the port's window and bins
+  equal Python's? Yes, exactly, for all 210 preset × dataset pairs and for
+  every policy × extent at K/Pg. *Interpolation*: how far is the precomputed
+  mapping from the live one? Asserted against the claim below, at the
+  bundled ages and at 40,549 grid probes.
+- Accuracy, worst measured against claimed (`PRECOMPUTED_RANGE_ACCURACY`):
+
+  | | bundled data | grid probes | claimed |
+  | --- | --- | --- | --- |
+  | in-Flood true age | 8.96 h | 17.4 h | 24 h |
+  | post-Flood true age | 0.026% | 0.047% | 0.1% |
+  | post-Flood duration | 0.59% | — | not claimed |
+
+  A post-Flood duration has no relative bound: a short range far from the
+  present is a small difference of two large ages. Layouts and censuses are
+  identical in both sources everywhere. Flood rate bins differ in 7 of 210
+  pairs, by one to five ranges moved between adjacent bins, never more.
+- Pyodide, mapping at K/Pg in Node (median of 3): Proboscidea 16 ms,
+  Testudines 61 ms, Ammonoidea 150 ms, about five times CPython's 30 ms.
+
 CLI parity, following the `card series` precedent: `card ranges <dataset>
 --config <run.yaml>` emitting the same CSV the browser downloads, pinned
-byte-for-byte by `tests/test_series.py`'s sibling. Worth doing at C.
+byte-for-byte by `tests/test_series.py`'s sibling. *Deferred from C:* the
+browser's CSV does not exist until §5.3/§5.4 define it, and pinning the CLI
+to a format the UI has not settled would pin the wrong thing. Do it with F.
 
 ---
 
@@ -979,10 +1020,10 @@ and is out of scope here. Flag it rather than imply this answers it.
 
 | risk | mitigation |
 | --- | --- |
-| `PrecomputedSource.intervals` is the first method answering an unbaked question (§5.1); interpolation measured on one preset, where 11 of 1,814 in-Flood ranges already exceed 1% | measure across all 70 presets × all three datasets at phase C, as `OPEN_ITEMS` §4 did for the grid; refine the grid inside the Flood or state the bound in hours |
+| `PrecomputedSource.intervals` is the first method answering an unbaked question (§5.1); interpolation measured on one preset, where 11 of 1,814 in-Flood ranges already exceed 1% | **Done at C:** measured over all 70 presets, three datasets and every in-Flood grid segment; stated in hours (24 h claimed, 17.4 h worst) and asserted by the live suite |
 | 4,108 rows × 70 presets × 2 sources is a large visual surface with no snapshot tests | group-collapsed default (§5.2); assert row counts, layouts and window bounds, not pixels |
 | PBDB's `extant` flag is wrong in both directions (§3.2) | `clade_extinct` where the clade is unambiguously extinct; list contradictions for review, never auto-correct |
-| Exact mapping of the ammonoid set is the heaviest live call yet: 380 ms in CPython for midpoints alone, Pyodide unmeasured | runs in the worker already; precomputed first paint; measure in Pyodide at phase C |
+| Exact mapping of the ammonoid set is the heaviest live call yet: 380 ms in CPython for midpoints alone, Pyodide unmeasured | **Retired at C:** 150 ms in Pyodide with the mapping cache, in the worker, behind a precomputed first paint |
 | Merging `main` into this branch | `OPEN_ITEMS` §7: after any merge, confirm `generate_precomputed.py --check` passes, web test counts have not dropped, and the app renders |
 | The rate number gets quoted without §7 | caveats in `RatePanel` itself, not only in docs; the CSV header carries them too |
 | Scope creep into fitting the model to fossils | explicitly out (§1, §7); it needs a null model first |

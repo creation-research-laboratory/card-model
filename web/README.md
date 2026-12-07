@@ -30,7 +30,7 @@ nvm use           # Node 18 is EOL and cannot run vitest 4 / vite 8
 npm install
 npm run setup     # build the card wheel, vendor Pyodide, regenerate presets
 npm test          # fast unit tests
-npm run test:live # boots a real Pyodide interpreter (~2 s)
+npm run test:live # boots a real Pyodide interpreter (~35 s, mostly the fossil-range sweep)
 npm run dev       # the app at http://localhost:8423
 ```
 
@@ -114,6 +114,14 @@ is to boot the live source.
 **`PyodideSource`** calls `card` for real, through `src/worker/bridge.py`. It
 holds no model logic, deliberately.
 
+**`src/model/ranges.ts`** is the one exception to "no model logic in
+TypeScript". To answer a fossil dataset — bundled or uploaded — without
+booting Pyodide, the precomputed source needs `card.ranges`' parsing, range
+policies, window and rate bins, so they are ported. The port is held to the
+package exactly: the live suite feeds it the package's own mapped ages for
+every preset and bundled dataset and requires identical windows and bins.
+Only the age mapping itself is interpolated (see Accuracy).
+
 **`ModelSourceManager`** decides when Pyodide starts. **It does not start on
 page load.** That is the direct consequence of the Phase 2 measurements: 42 s to
 download at a measured 142 kB/s, ~12 s at 4 Mbps. It starts when the user
@@ -136,6 +144,26 @@ Both grew when `k_F` sharpened the curve: just younger than the Flood,
 log-spaced in time-since-the-breakpoint over the window where the rate is still
 moving — computed from the model, since `k_F` and `k_PF` differ by three orders
 of magnitude and one fixed window would suit neither.
+
+### Fossil ranges
+
+`ModelSource.intervals` maps a FAD/LAD dataset through a calibration. The
+precomputed source interpolates each age on the preset's grid, and inside the
+Flood a percentage is the wrong measure — an ammonoid genus lasts a median of
+about two days — so `PRECOMPUTED_RANGE_ACCURACY` (in `ranges.ts`) states the
+bound in hours there. `ranges.live.test.ts` asserts it at the bundled datasets'
+ages and at the middle of every in-Flood grid segment of all 70 presets, which
+is where an upload could land worst:
+
+| | worst measured | claimed |
+| --- | --- | --- |
+| in-Flood true age | 17.4 hours | 24 hours |
+| post-Flood true age | 0.047% | 0.1% |
+
+Layouts and censuses agree in both sources for all 210 preset × dataset pairs.
+Rate bins inside the Flood can differ by a range or a few that sit within a
+day of a bin edge (7 of 210 pairs, at most 5 ranges moved). Mapping the
+2,836-row ammonoid set live takes ~150 ms in Node's Pyodide.
 
 Too coarse to quote as an exact figure, which is why `ModelSource.exact` exists
 and why the UI must mark interpolated scalars. The solved *parameters* and
@@ -287,7 +315,7 @@ is the model in `src/` at the commit that deployed it.
 | `data/pbdb/*.snapshot.json.gz` | the raw PBDB responses each dataset is built from |
 | `tools/build_wheel.sh` | builds the `card` wheel from this repo |
 | `tools/vendor-pyodide.mjs` | copies the runtime out of `node_modules` |
-| `src/model/` | `ModelSource` and its two implementations |
+| `src/model/` | `ModelSource` and its two implementations; `ranges.ts`, the port of `card.ranges` |
 | `src/worker/` | Pyodide runtime, transports, and `bridge.py` |
 | `src/charts/` | the three figures, plus the breakpoint markers |
 | `src/ui/` | the shell, the panels, and the persisted preferences |
