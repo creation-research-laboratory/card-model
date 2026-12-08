@@ -11,16 +11,21 @@
  */
 
 import { readFile } from "node:fs/promises";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { PrecomputedSource, type PrecomputedData } from "./PrecomputedSource.js";
-import { diskBodyLoader, presetWithBody } from "./testData.js";
+import { parseDatasetFile } from "./ranges.js";
+import { bundledDataset, diskBodyLoader, presetWithBody } from "./testData.js";
 import { PyodideSource } from "./PyodideSource.js";
-import { ModelError, type CalibrationRequest } from "./types.js";
+import {
+  ModelError, type CalibrationRequest, type IntervalDataset, type RangePolicy,
+  type RangesCsvTable,
+} from "./types.js";
 import { DirectTransport } from "../worker/transport.js";
 
 const WEB = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
@@ -469,6 +474,107 @@ describe("the CSV download", () => {
     expect(kpg).not.toBe(nq);
     expect(kpg).toContain("66000000.0 yr apparent");
     expect(nq).toContain("2580000.0 yr apparent");
+  });
+});
+
+describe("the fossil-range CSV", () => {
+  const STAMP = new Date("2026-12-07T12:00:00Z");
+
+  /**
+   * What `card ranges` writes for the same model: the dataset loaded by the
+   * package from the file on disk -- not from the browser's parse -- so the
+   * comparison covers `ranges.ts`'s reading of the file as well as the bytes.
+   */
+  async function fromPython(
+    boundary: string, path: string,
+    options: { policy: RangePolicy; table: RangesCsvTable },
+  ): Promise<string> {
+    const cal = await live.calibrate(preset("masoretic", boundary));
+    const script = [
+      "import json, sys",
+      "from datetime import datetime, timezone",
+      "from card.chronology import Chronology",
+      "from card.models import GeneralModel, GeneralModelParams",
+      "from card.ranges import load_dataset, to_csv",
+      "from card.series import SeriesConstraint",
+      "req = json.loads(sys.stdin.read())",
+      "c = req['chronology']",
+      "chron = Chronology(age_of_earth=c['ageOfEarth'],",
+      "                   flood_start_date=c['floodStartDate'],",
+      "                   flood_end_date=c['floodEndDate'],",
+      "                   ice_age_end_date=c['iceAgeEndDate'])",
+      "model = GeneralModel(GeneralModelParams.from_dict(req['params']))",
+      "cons = [SeriesConstraint(x['label'], x['trueAge'], x['secularAge'], x['residual'])",
+      "        for x in req['constraints']]",
+      "sys.stdout.write(to_csv(model, chron, load_dataset(req['path']),",
+      "    policy=req['policy'], table=req['table'], constraints=cons,",
+      "    description='parity check',",
+      "    generated=datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)))",
+    ].join("\n");
+    return execFileSync(await pythonWithCard(), ["-c", script], {
+      encoding: "utf8",
+      input: JSON.stringify({
+        chronology: cal.chronology,
+        params: cal.params,
+        constraints: cal.constraints.map((x, i) => ({
+          label: x.label, trueAge: x.trueAge, secularAge: x.secularAge,
+          residual: cal.residuals[i],
+        })),
+        path, ...options,
+      }),
+      maxBuffer: 16 * 1024 * 1024,
+    });
+  }
+
+  async function fromBrowser(
+    boundary: string, dataset: IntervalDataset,
+    options: { policy: RangePolicy; table: RangesCsvTable },
+  ): Promise<string> {
+    const cal = await live.calibrate(preset("masoretic", boundary));
+    return live.rangesCsv(cal, dataset, {
+      ...options, generated: STAMP, description: "parity check",
+    });
+  }
+
+  it.each([
+    ["proboscidea", "kpg", "maximum", "bins"],
+    ["testudines", "kpg", "midpoint", "ranges"],
+    ["ammonoidea", "pt", "minimum", "bins"],
+    ["ammonoidea", "kpg", "midpoint", "ranges"],
+  ] as const)("is byte-identical to `card ranges`: %s at %s, %s, %s",
+    async (name, boundary, policy, table) => {
+      const options = { policy, table };
+      const browser = await fromBrowser(boundary, bundledDataset(name), options);
+      expect(browser).toBe(
+        await fromPython(boundary, join(WEB, "data", `${name}-pbdb.json`), options));
+    });
+
+  it("is byte-identical for an uploaded CSV, read by each side's own parser", async () => {
+    const text = [
+      "# label: Hand-written",
+      "label,group,fad_early_ma,fad_late_ma,lad_early_ma,lad_late_ma",
+      "Too old,,700,690,680,670",
+      '"In the Flood, mostly",Odd #group,300,300,300,300',
+      "After it,,50,49,10,9",
+      "",
+    ].join("\n");
+    const path = join(mkdtempSync(join(tmpdir(), "card-ranges-")), "three.csv");
+    writeFileSync(path, text, "utf8");
+    for (const table of ["bins", "ranges"] as const) {
+      const options = { policy: "midpoint" as const, table };
+      const browser = await fromBrowser("kpg", parseDatasetFile("three.csv", text), options);
+      expect(browser).toBe(await fromPython("kpg", path, options));
+    }
+  });
+
+  it("reproduces §2.5 from the file a reader downloads", async () => {
+    const text = await fromBrowser("kpg", bundledDataset("proboscidea"),
+      { policy: "maximum", table: "bins" });
+    const rows = text.split("\n").filter((l) => l && !l.startsWith("#")).slice(1)
+      .map((l) => l.split(","));
+    const post = rows.filter((r) => r[0] === "post_flood");
+    expect(post.map((r) => Number(r[4]))).toEqual([0, 0, 12, 120, 79, 6, 0]);
+    expect(text).toContain("not a measured speciation rate");
   });
 });
 

@@ -13,26 +13,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AgeComparisonChart, type AgeOrientation } from "../charts/AgeComparisonChart.js";
 import { GeologicColumnChart, type ColumnZoom } from "../charts/GeologicColumnChart.js";
 import { LambdaHistoryChart, type LambdaZoom } from "../charts/LambdaHistoryChart.js";
-import { TaxonRangeChart } from "../charts/TaxonRangeChart.js";
 import { AgeConverter } from "./AgeConverter.js";
 import { CalibrationReadout } from "./CalibrationReadout.js";
 import { CsvDownload } from "./CsvDownload.js";
+import { FossilRanges } from "./FossilRanges.js";
 import { ParameterPanel } from "./ParameterPanel.js";
 import { Logo } from "./Logo.js";
 import { PowerUserToggle } from "./PowerUserToggle.js";
 import { PresetPicker } from "./PresetPicker.js";
 import { SeriesTable } from "./SeriesTable.js";
 import { PreferencesProvider, usePowerUser } from "./preferences.js";
-import {
-  BUNDLED_DATASETS, DEFAULT_DATASET, loadBundledDataset,
-} from "../model/bundledDatasets.js";
 import { ModelSourceManager, type ManagerState } from "../model/ModelSourceManager.js";
 import { PrecomputedSource, type PrecomputedData } from "../model/PrecomputedSource.js";
 import { PyodideSource } from "../model/PyodideSource.js";
 import { WorkerTransport } from "../worker/transport.js";
 import type {
   Calibration, CalibrationRequest, GeneralParams, GeologicColumn,
-  IntervalDataset, LambdaSeries, MappedSeries, Series,
+  IntervalDataset, IntervalOptions, LambdaSeries, RangePolicy, RangesCsvTable, Series,
 } from "../model/types.js";
 
 interface Props {
@@ -122,13 +119,6 @@ function AppBody({ data }: Props) {
   // reason: nearly every unit is inside the Flood year.
   const [columnZoom, setColumnZoom] = useState<ColumnZoom>("full");
 
-  // Fossil ranges. The dataset is fetched on selection -- Ammonoidea is half
-  // a megabyte -- and mapped through whichever source is up, which for a
-  // preset is the precomputed one: choosing a dataset never starts Pyodide.
-  const [datasetKey, setDatasetKey] = useState(DEFAULT_DATASET);
-  const [dataset, setDataset] = useState<IntervalDataset | null>(null);
-  const [ranges, setRanges] = useState<MappedSeries | null>(null);
-  const [rangesError, setRangesError] = useState<string | null>(null);
 
   // Parameter overrides the reader has made. Empty means "the preset as
   // calibrated"; anything in here makes the request non-preset, which only the
@@ -196,49 +186,12 @@ function AppBody({ data }: Props) {
 
   useEffect(() => { void load(effectiveRequest); }, [load, effectiveRequest]);
 
-  useEffect(() => {
-    let stale = false;
-    setRangesError(null);
-    loadBundledDataset(datasetKey).then(
-      (d) => { if (!stale) setDataset(d); },
-      (e: unknown) => {
-        if (!stale) setRangesError(e instanceof Error ? e.message : String(e));
-      },
-    );
-    return () => { stale = true; };
-  }, [datasetKey]);
-
-  // Re-mapped whenever the calibration on screen changes. Asks the source
-  // already in force, like the converter: this is a read, and must not be
-  // what triggers the 5.8 MB download.
-  useEffect(() => {
-    if (!calibration || !dataset) return;
-    let stale = false;
-    manager.current.intervals(calibration, dataset).then(
-      (mapped) => {
-        if (stale) return;
-        setRanges(mapped);
-        setRangesError(null);
-      },
-      (e: unknown) => {
-        if (stale) return;
-        setRanges(null);
-        setRangesError(e instanceof Error ? e.message : String(e));
-      },
-    );
-    return () => { stale = true; };
-  }, [manager, calibration, dataset, state.kind]);
-
-  const datasetPicker = (
-    <label className="field">
-      <span className="visually-hidden">Fossil dataset</span>
-      <select value={datasetKey} onChange={(e) => setDatasetKey(e.target.value)}
-              aria-label="Fossil dataset">
-        {BUNDLED_DATASETS.map((d) => (
-          <option key={d.key} value={d.key}>{d.label} ({d.rank})</option>
-        ))}
-      </select>
-    </label>
+  // The fossil chart maps through the source in force, like the converter;
+  // re-created when that source changes, so the ranges are redone by it.
+  const mapIntervals = useCallback(
+    (cal: Calibration, dataset: IntervalDataset, options: IntervalOptions) =>
+      manager.current.intervals(cal, dataset, options),
+    [manager, state.kind],
   );
 
   // Changing preset abandons any overrides: they were values for a different
@@ -282,6 +235,21 @@ function AppBody({ data }: Props) {
         : "custom parameters",
     });
   }, [manager, calibration, effectiveRequest]);
+
+  // The fossil-rate CSV, likewise written by Python. It is built for the
+  // calibration the panel shows, which during a drag may be a step behind the
+  // controls, so it re-solves that request rather than the current one.
+  const downloadRanges = useCallback(async (
+    cal: Calibration, dataset: IntervalDataset,
+    options: { policy: RangePolicy; table: RangesCsvTable },
+  ) => {
+    const live = await manager.ensureLive();
+    const exact = await live.calibrate(cal.request);
+    return live.rangesCsv(exact, dataset, {
+      ...options,
+      description: cal.presetKey ? `preset ${cal.presetKey}` : "custom parameters",
+    });
+  }, [manager]);
 
   const sourceKind = state.kind;
 
@@ -478,22 +446,12 @@ function AppBody({ data }: Props) {
             />
           ) : null}
 
-          {ranges && dataset && calibration ? (
-            // Keyed on the dataset, so its expansion state does not carry
-            // over to another clade's groups.
-            <TaxonRangeChart
-              key={dataset.label}
-              series={ranges}
-              dataset={dataset}
-              calibration={calibration}
-              picker={datasetPicker}
-            />
-          ) : rangesError ? (
-            <div className="notice">
-              <strong>Could not show the fossil ranges.</strong> {rangesError}
-              <div className="range-controls">{datasetPicker}</div>
-            </div>
-          ) : null}
+          <FossilRanges
+            calibration={calibration}
+            mapIntervals={mapIntervals}
+            downloadRanges={downloadRanges}
+            willStartDownload={sourceKind !== "live"}
+          />
 
           {series && calibration ? (
             <SeriesTable series={series} calibration={calibration} />

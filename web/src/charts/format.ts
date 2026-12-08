@@ -81,3 +81,26 @@ export function trim(value: number, significant: number): string {
 export function significantFor(exact: boolean): number {
   return exact ? 6 : 3;
 }
+
+/** "species", "genera", "ranges": a taxonomic rank counted `n` times. */
+export function pluralRank(rank: string | null, n: number): string {
+  if (!rank) return n === 1 ? "range" : "ranges";
+  if (n === 1) return rank;
+  if (rank === "genus") return "genera";
+  if (rank === "family") return "families";
+  if (rank === "species") return "species";
+  return `${rank}s`;
+}
+
+/** A count, with thousands separators. */
+export function count(n: number): string {
+  return n.toLocaleString("en-US");
+}
+
+/** Three significant figures, never in exponent form; 0 is "0". */
+export function sig3(value: number): string {
+  if (value === 0) return "0";
+  if (Math.abs(value) >= 100) return count(Math.round(value));
+  const digits = Math.max(0, 2 - Math.floor(Math.log10(Math.abs(value))));
+  return value.toFixed(digits);
+}

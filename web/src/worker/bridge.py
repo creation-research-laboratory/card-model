@@ -32,8 +32,8 @@ from card.parameters import (
 )
 
 __all__ = ["calibrate", "series", "lambda_history", "geologic_column",
-           "forward_age", "inverse_age", "map_intervals", "schema",
-           "environment"]
+           "forward_age", "inverse_age", "map_intervals", "series_csv",
+           "ranges_csv", "schema", "environment"]
 
 
 #: Relative offset used to place a sample just past a discontinuity.  Large
@@ -334,6 +334,45 @@ def _pair(values):
     return None if values is None else list(values)
 
 
+def _dataset(dataset: Dict[str, Any]) -> ranges.IntervalDataset:
+    """
+    A browser-parsed dataset, rebuilt as the package's own.
+
+    The rows arrive in years and camelCase, as `ranges.ts` parsed them, and
+    are validated again by `IntervalDataset`, because the package does not
+    trust its callers.  `source` is carried through as the browser read it.
+    """
+    source = dataset.get("source")
+    return ranges.IntervalDataset(
+        label=str(dataset.get("label") or "dataset"),
+        rank=dataset.get("rank"),
+        group_rank=dataset.get("groupRank"),
+        clade_extinct=bool(dataset.get("cladeExtinct", False)),
+        unit=str(dataset.get("unit", "yr")),
+        source=source if isinstance(source, dict) else None,
+        intervals=tuple(
+            ranges.Interval(
+                label=row["label"],
+                group=row.get("group"),
+                id=row.get("id"),
+                extant=row.get("extant"),
+                occurrences=row.get("occurrences"),
+                fad_early=row["fadEarly"],
+                fad_late=row["fadLate"],
+                lad_early=row["ladEarly"],
+                lad_late=row["ladLate"],
+            )
+            for row in dataset["intervals"]
+        ),
+    )
+
+
+def _generated(stamp: Any) -> "datetime | None":
+    """The header timestamp, from the ISO string the browser sends."""
+    return (datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            if stamp else None)
+
+
 def map_intervals(request_json: str) -> str:
     """
     Fossil ranges -- any labelled secular-age intervals -- in young-earth time.
@@ -354,25 +393,7 @@ def map_intervals(request_json: str) -> str:
         request = json.loads(request_json)
         chronology = _chronology(request["chronology"])
         model = GeneralModel(GeneralModelParams.from_dict(request["params"]))
-        dataset = request["dataset"]
-        intervals = ranges.IntervalDataset(
-            label=str(dataset.get("label") or "dataset"),
-            clade_extinct=bool(dataset.get("cladeExtinct", False)),
-            intervals=tuple(
-                ranges.Interval(
-                    label=row["label"],
-                    group=row.get("group"),
-                    id=row.get("id"),
-                    extant=row.get("extant"),
-                    occurrences=row.get("occurrences"),
-                    fad_early=row["fadEarly"],
-                    fad_late=row["fadLate"],
-                    lad_early=row["ladEarly"],
-                    lad_late=row["ladLate"],
-                )
-                for row in dataset["intervals"]
-            ),
-        ).intervals
+        intervals = _dataset(request["dataset"]).intervals
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -453,11 +474,7 @@ def series_csv(request_json: str) -> str:
         params = GeneralModelParams.from_dict(request["params"])
         model = GeneralModel(params)
 
-        stamp = request.get("generated")
-        generated = (
-            datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-            if stamp else None
-        )
+        generated = _generated(request.get("generated"))
 
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
@@ -481,6 +498,44 @@ def series_csv(request_json: str) -> str:
     except Exception as exc:  # noqa: BLE001
         return _error(exc)
 
+
+
+def ranges_csv(request_json: str) -> str:
+    """
+    The fossil-range download, as CSV: rate bins or every range mapped.
+
+    Goes through `card.ranges.to_csv`, which is also what `card ranges`
+    calls, so the bytes match the CLI's for the same model, dataset and
+    timestamp; the live suite asserts it, loading the dataset in Python from
+    the same file the browser parsed.
+    """
+    try:
+        request = json.loads(request_json)
+        chronology = _chronology(request["chronology"])
+        model = GeneralModel(GeneralModelParams.from_dict(request["params"]))
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            text = ranges.to_csv(
+                model,
+                chronology,
+                _dataset(request["dataset"]),
+                policy=str(request.get("policy", "midpoint")),
+                table=str(request.get("table", "bins")),
+                constraints=[
+                    SeriesConstraint(
+                        label=str(c["label"]),
+                        true_age=float(c["trueAge"]),
+                        secular_age=float(c["secularAge"]),
+                        residual=float(c["residual"]),
+                    )
+                    for c in request.get("constraints", [])
+                ],
+                description=str(request.get("description", "custom parameters")),
+                generated=_generated(request.get("generated")),
+            )
+            return _ok({"csv": text}, caught)
+    except Exception as exc:  # noqa: BLE001
+        return _error(exc)
 
 def schema(request_json: str) -> str:
     """

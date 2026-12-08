@@ -455,3 +455,110 @@ dl.readout.stacked dd { padding-left: .1rem; }
 }
 .scale-control { display: inline-flex; align-items: center; gap: .4rem; }
 .scale-control-label { font-size: .78rem; color: var(--text-secondary); }
+
+/* The dataset row: which clade (or the reader's file), and how its dated
+   intervals are read into a range. */
+.dataset-upload .range-controls { margin-top: .5rem; }
+button.action.compact { font-size: .82rem; padding: .28rem .6rem; }
+label.field.policy-field { display: inline-flex; align-items: center; gap: .4rem; }
+label.field.policy-field > .policy-label { margin: 0; font-size: .78rem; }
+label.field.policy-field select { width: auto; }
+.dataset-note {
+  margin: .4rem 0 0; font-size: .78rem; color: var(--text-secondary); line-height: 1.45;
+}
+.dataset-note a { color: inherit; }
+.dataset-note .badge { vertical-align: 1px; }
+.file-name { font-family: var(--mono); font-size: .92em; overflow-wrap: anywhere; }
+.upload-problem { margin: .5rem 0 0; }
+.format-notes { margin-top: .35rem; }
+.format-notes p { margin: .4rem 0; font-size: .8rem; color: var(--text-secondary); }
+.format-notes pre {
+  margin: .4rem 0; padding: .5rem .6rem; overflow-x: auto;
+  font-family: var(--mono); font-size: .74rem; line-height: 1.5;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 6px;
+}
+
+/* A file held over the fossil chart. The label is sticky so it stays in view
+   over an expanded list thousands of pixels tall. */
+.drop-target { position: relative; }
+.drop-overlay {
+  position: absolute; inset: 0; z-index: 4; pointer-events: none;
+  display: flex; justify-content: center; align-items: flex-start;
+  padding-top: 4rem;
+  border: 2px dashed var(--series-1); border-radius: 8px;
+  background: color-mix(in srgb, var(--surface-1) 82%, transparent);
+}
+.drop-overlay span {
+  position: sticky; top: 40vh;
+  font-size: .95rem; font-weight: 600; color: var(--text-primary);
+  background: var(--surface-1); padding: .4rem .8rem; border-radius: 6px;
+  border: 1px solid var(--border);
+}
+
+/* Post-Flood speciation rate, one row per clade. */
+.post-flood-rates { margin: .7rem 0 .2rem; }
+.post-flood-rates h4 { font-size: .85rem; margin: 0 0 .3rem; }
+.post-flood-rates table.data-table { font-size: .78rem; }
+.post-flood-rates tbody th { font-weight: 400; text-align: left; white-space: nowrap; }
+.post-flood-rates tr[aria-current="true"] th .rate-clade { font-weight: 600; }
+.post-flood-rates tr[aria-current="true"] > * { background: var(--surface-2); }
+/* A row a calibration behind dims only if it stays behind: during a slider
+   drag the other clades wait for the calibration to settle, and a flicker on
+   every step would be noise. */
+.post-flood-rates tbody tr { transition: opacity .15s; }
+.post-flood-rates tbody tr.stale { opacity: .5; transition: opacity .2s .4s; }
+.rate-note { color: var(--text-muted); font-size: .9em; }
+table.data-table td.rate-pending { color: var(--text-muted); text-align: left; }
+figure.chart p.rate-caveat, .rate-caveat {
+  margin: .35rem 0 0; font-size: .74rem; color: var(--text-muted); line-height: 1.45;
+}
+button.link-button {
+  font: inherit; color: var(--text-primary); background: none; border: 0; padding: 0;
+  cursor: pointer; text-decoration: underline; text-decoration-color: var(--border);
+  text-underline-offset: 2px;
+}
+button.link-button:hover { text-decoration-color: currentColor; }
+button.link-button:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- rate panel */
+
+/* The in-Flood fraction leads: it is the number a calibration moves most. */
+.rate-headline {
+  display: flex; align-items: baseline; gap: .5rem; flex-wrap: wrap;
+  margin: .2rem 0 .6rem; font-size: .86rem; color: var(--text-secondary);
+}
+.rate-hero {
+  font-size: 1.9rem; line-height: 1; font-weight: 650; color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.rate-phase { margin: .7rem 0 .2rem; }
+.rate-phase h4 {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .9rem;
+  font-size: .85rem; margin: 0 0 .15rem;
+}
+.rate-key {
+  display: inline-flex; align-items: center; gap: .35rem;
+  font-size: .76rem; font-weight: 400; color: var(--text-secondary);
+}
+.rate-swatch {
+  display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none;
+}
+.rate-swatch + .rate-swatch, .rate-key .rate-swatch.hollow { margin-left: .5rem; }
+.rate-swatch.hollow {
+  background: color-mix(in srgb, currentColor 28%, transparent);
+  border: 1.25px solid;
+}
+figure.chart p.rate-peak, figure.chart p.rate-empty { font-size: .8rem; margin: 0 0 .2rem; }
+figure.chart p.rate-empty { color: var(--text-muted); }
+.rate-unresolved { fill: var(--text-muted); font-size: 13px; font-family: var(--sans); }
+.rate-peak-label {
+  fill: var(--text-primary); font-size: 11px; font-weight: 600; font-family: var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+.rate-bin:hover .rate-bar { filter: brightness(1.08); }
+figure.chart p.rate-warning { margin-top: .5rem; }
+.rate-download {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .75rem; margin-top: .8rem;
+}
+.rate-download label.field { margin: 0; }
+.rate-download .param-help, .rate-download .notice { flex-basis: 100%; margin: 0; }

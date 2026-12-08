@@ -23,7 +23,9 @@ import {
   type LambdaSeries,
   type MappedInterval,
   type MappedSeries,
+  type RangePolicy,
   type RangeWindow,
+  type RangesCsvTable,
   type RateBin,
   type Series,
   ModelError,
@@ -202,6 +204,42 @@ export class PyodideSource implements ModelSource {
         chronology: calibration.chronology,
         params: calibration.params,
         points,
+        description: description ?? "custom parameters",
+        generated: (generated ?? new Date()).toISOString(),
+        constraints: calibration.constraints.map((c, i) => ({
+          label: c.label,
+          trueAge: c.trueAge,
+          secularAge: c.secularAge,
+          residual: calibration.residuals[i] ?? 0,
+        })),
+      })),
+    );
+    return payload.csv;
+  }
+
+  /**
+   * The fossil-range download, as CSV text: the rate bins, or every range.
+   *
+   * Live-source only for the same reason as `csv`: the file is written by
+   * `card.ranges.to_csv`, the function behind `card ranges`, so the two give
+   * the same bytes, and interpolated positions cannot honour that. The whole
+   * dataset goes across, metadata included, because the header cites it.
+   */
+  async rangesCsv(
+    calibration: Calibration,
+    dataset: IntervalDataset,
+    { policy = "midpoint", table = "bins", description, generated }: {
+      policy?: RangePolicy; table?: RangesCsvTable;
+      description?: string; generated?: Date;
+    } = {},
+  ): Promise<string> {
+    const payload = this.unwrap<{ csv: string }>(
+      await this.transport.call("ranges_csv", JSON.stringify({
+        chronology: calibration.chronology,
+        params: calibration.params,
+        dataset,
+        policy,
+        table,
         description: description ?? "custom parameters",
         generated: (generated ?? new Date()).toISOString(),
         constraints: calibration.constraints.map((c, i) => ({

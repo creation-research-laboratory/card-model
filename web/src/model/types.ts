@@ -163,6 +163,9 @@ export interface GeologicColumn {
 /** How a range is read off its two brackets. See `rangeFor` in ranges.ts. */
 export type RangePolicy = "midpoint" | "maximum" | "minimum";
 
+/** What the fossil-range CSV holds: `card.ranges.CSV_TABLES`. */
+export type RangesCsvTable = "bins" | "ranges";
+
 /** What a window covers: the data, the whole timeline, or the Flood year. */
 export type WindowExtent = "data" | "full" | "flood";
 

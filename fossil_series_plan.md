@@ -3,7 +3,7 @@
 Testing speciation rates against the CARD model, and the generic upload path
 that makes it possible for data other than fossils.
 
-Status: **phases A–D built** on `feat/fossil-ranges` (§6); E–F not started. Written 2026-12-07 against `main` at
+Status: **phases A–F built** on `feat/fossil-ranges` (§6). Written 2026-12-07 against `main` at
 937c036, `card` 0.1.0. Revised twice the same day: to add a clade crossing the
 K/Pg (§2.7), then one that originates and dies out entirely inside the Flood
 (§2.8). Their measurements changed the window, the rate bins, the range policy
@@ -963,15 +963,161 @@ Departures from §5.2, each for a reason found while building it:
 - **The hover detail is sticky** at the bottom of the charts column, because
   an expanded Ammonitida is thousands of pixels tall and the detail block sat
   below it.
-- **Range policy is not yet a control.** The chart shows the midpoint policy;
-  `ModelSource.intervals` already takes `policy`, so the control is a small
-  addition, best made with the upload panel in E.
+- **Range policy was not yet a control** in D; it arrived with the upload
+  panel in E.
 
-CLI parity, following the `card series` precedent: `card ranges <dataset>
---config <run.yaml>` emitting the same CSV the browser downloads, pinned
-byte-for-byte by `tests/test_series.py`'s sibling. *Deferred from C:* the
-browser's CSV does not exist until §5.3/§5.4 define it, and pinning the CLI
-to a format the UI has not settled would pin the wrong thing. Do it with F.
+**Phase E is built.** `web/src/ui/DatasetUpload.tsx`, wired by
+`FossilRanges.tsx`, as §5.4 describes. A hand-written three-row CSV dropped on
+the chart renders, in the browser and in `FossilRanges.test.tsx`, which does
+it end to end on the precomputed source: split at K/Pg, a point in the Flood,
+a bar after it, and the third row reported as older than the calibration
+reaches. No request is made and Pyodide is not started.
+
+- **The CSV reader is in the package**, not only the browser:
+  `card.ranges.csv_document` translates a CSV into the JSON document and
+  `parse_csv` hands that to `parse_dataset`, so every rule stays in one
+  place; `load_dataset` takes a `.csv` by its suffix. `ranges.ts` ports it
+  line for line. §5.4 put CSV in the upload control alone, but the port's
+  rule is that TypeScript does nothing the package does not, and `card
+  ranges` in F should read what the browser reads.
+- **One contract for both readers**: `tests/data/ranges_csv_cases.json`, 37
+  cases (8 accepted, 29 refused), each a CSV and either the document it
+  becomes or the exact error. Both suites run all of them. The parser is
+  written out rather than taken from Python's `csv` module, whose handling of
+  malformed quoting has no counterpart in the browser; the cases include
+  unclosed quotes, a value spanning lines, a BOM, CRLF and bare-CR endings.
+- The format as built: column names carry the unit (`fad_early_ma`, `_ka`,
+  `_yr`, one unit for all four; a bare `fad_early` is refused, as is a
+  `# unit:` line); `label` and the four bounds are required, `id`, `group`,
+  `occurrences` and `extant` optional, an empty cell null. Leading
+  `# key: value` lines set `label` (else the file name), `rank`,
+  `group_rank`, `clade_extinct`, `source` (its name) and `source.<field>`;
+  any other `#` line is a comment, kept in `$comment`, so a misspelt key is
+  refused only when it looks like one. Numbers are plain decimals on both
+  sides — not Python's `inf`, not JavaScript's `0x10`. Every error names the
+  file line, including a row error from `parse_dataset`, whose
+  `intervals[i]` is rewritten.
+- **Bundled files take the upload's path** literally: fetched as text and
+  read by `parseDatasetFile(name, text)`, which dispatches on the extension
+  (sniffing a `{` otherwise) exactly as for a dropped file.
+- The control: the dataset select, "Open a file…", and the **range policy**
+  (bracket midpoints, longest, shortest), with a sentence on what the chosen
+  policy does. Under it, the dataset's provenance — PBDB, retrieval date,
+  licence — with the `provisional` badge §3.1 asks for while `reviewed` is
+  false, or for an upload, that it was read in the page, sent nowhere, and is
+  gone on reload. "Using your own data" shows the layout and offers it as a
+  template file, which a test parses.
+- The whole fossil section is the drop target, with an overlay while a file
+  is held over it, and a file dropped just outside is stopped from replacing
+  the page. One file at a time, 10 MB at most. A refused file leaves the
+  previous chart up, with the error beside the controls.
+
+Departures found while building it:
+
+- **The chart resets rather than remounts** for a new dataset (`resetKey`).
+  Keying it remounted the picker inside it, so changing the select with the
+  keyboard dropped focus, and dropping a file collapsed the open format notes.
+- **A mapped series travels with its dataset and calibration**, so while a
+  new mapping is in flight the chart never pairs one dataset's labels, or one
+  chronology, with another's ranges.
+- A file with no groups no longer reads "grouped by group".
+
+Tests: `test_ranges.py` 154 (+40), `ranges.test.ts` 111 (+43),
+`DatasetUpload.test.tsx` 13, `FossilRanges.test.tsx` 8. Checked by mutation,
+6 of 6 caught: remounting instead of resetting, the window drop guard, several
+files accepted, a CSV not labelled by its name, an unsafe source URL linked,
+and the input not cleared for a second pick (caught only after a vacuous
+assertion was replaced).
+
+**The aggregate rate, ahead of F.** Asked for directly: a "post-Flood
+speciation rate" per clade, live with the model. `web/src/ui/PostFloodRates.tsx`
+is §5.3's last bullet on its own — FADs after the Flood's end (the window
+census, so the chart and table agree) ÷ the years from the Flood's end to the
+present — for all three bundled clades at once, plus an upload. It is not
+§2.5's species ÷ window-years: counting only post-Flood FADs makes it move
+with the boundary, which the window version did not. Measured over every
+preset and policy *(measured)*, Masoretic, midpoint:
+
+| boundary | Proboscidea | Testudines | Ammonoidea |
+| --- | --- | --- | --- |
+| P-T | 217 → 0.0493 /yr | 1,055 → 0.240 /yr | 2,121 → 0.482 /yr |
+| K/Pg | 217 → 0.0493 | 709 → 0.161 | 0 |
+| E-O | 204 → 0.0464 | 446 → 0.101 | 0 |
+| N/Q | 51 → 0.0116 | 105 → 0.0239 | 0 |
+
+The range policy moves the count by a few percent (20% for Proboscidea at
+O-M), the Septuagint divides by 5,323 years instead of 4,399, and custom
+parameters move it through the live model (λ_F to 3.7e9 at N/Q: 48 → 13
+proboscideans). **The Ice Age setting moves nothing**, at any preset or
+policy: it rearranges ranges inside the post-Flood period without moving one
+across the Flood's end. The table says so in its notes and
+`PostFloodRates.test.tsx` checks it on all 70 presets × 3 policies, so the
+claim cannot go stale. Its caveat is the one §7 requires — first appearances
+under an assumed calibration, not a measured speciation rate; genera for
+Ammonoidea — and survives power-user mode. The shown clade's row reads the
+chart's mapping and updates with it; the others re-map once the calibration
+holds still for 150 ms, which keeps a live-model slider drag from queueing
+~230 ms of worker time per step. All three bundled files are now fetched at
+startup (about 100 kB compressed), not on selection. F's binned curve remains
+the measure that responds to the Ice Age and `k_PF`.
+
+**Phase F is built.** `web/src/ui/RatePanel.tsx`, below the chart, as §5.3
+describes, and `card ranges` writing the CSV it downloads. §2.5 reproduces in
+the browser: Proboscidea at K/Pg under the maximum policy bins 0 / 0 / 12 /
+120 / 79 / 6 / 0 after the Flood, peaking at 0.300 a year in years 100–500;
+at N/Q, 169 of 217 first appear in the Flood and the 35 on its end make a
+35-a-year first-year spike, which the panel calls a tie. §2.8 too: ammonoid
+genera at K/Pg peak at 43.8 a day in days 30–60 (1,313 genera).
+
+- **The panel.** The in-Flood fraction leads, large. Then one bar chart per
+  phase, per day inside the Flood and per year after it, each on its own
+  axis, never converted. First appearances are solid and last appearances
+  outlined, in the phase's colour from the chart above. Where turnover is
+  unresolved the extinction bar is not drawn, and the bin is marked ≈ with a
+  warning saying why. Each phase's peak is stated with its bin and count. A
+  nonzero count is drawn at least 1.5 px tall. The panel also notes
+  interpolated counts, has a bin table, and repeats the §7 caveats, which
+  survive power-user mode.
+- **It responds where the aggregate cannot.** Changing the Ice Age at K/Pg
+  moves Proboscidea's peak from 0.300 to 0.475 to 1.60 a year (default, 1,000
+  yr, 350 yr), while the table's rate stays at 0.0493.
+- **One writer.** `card.ranges.to_csv(model, chronology, dataset, policy=,
+  table="bins"|"ranges", constraints=, description=, generated=)` maps the
+  dataset itself, so nothing upstream of the bytes can differ between
+  callers. Its provenance lines are `card.series.header_lines`, now shared
+  with the series file. That helper also converts an aware non-UTC timestamp
+  rather than mislabelling it Z. The header adds the dataset and its source
+  (text fields only: a number in `source` could come back from a browser's
+  JSON round trip spelled differently), the policy, the census with the
+  on-end count, the aggregate with its insensitivity stated, and the §7
+  caveats. A genus or unstated rank gets its own caveat. Text cells are
+  quoted when they hold `,`, `"`, a newline or `#` (pandas' `comment='#'`
+  cuts unquoted ones).
+- **The ranges table** gives each end of a range a phase (`out_of_range`,
+  `pre_flood`, `flood`, `post_flood`) by the boundary rule. Its position goes
+  in `_flood_day` or `_years_after_flood`, the other left empty.
+- **`card ranges <dataset> --config <run.yaml>`** with `--policy`, `--table`,
+  `-o` and `--generated`. The dataset is required (§8 Q3), JSON or CSV. It
+  solves through `RunConfig.solve_exactly`, like `card series`.
+- **Parity, two links.** `test_ranges.py` holds the CLI byte-identical to
+  `to_csv` given the config's solve. The live suite holds the browser's
+  download byte-identical to `to_csv` run in CPython on the same file, read by
+  `load_dataset` rather than taken from the browser's parse. That covers all
+  three clades, every policy, both tables, and an uploaded CSV read by each
+  side's own parser.
+- The bridge's dataset builder is shared by `map_intervals` and
+  `ranges_csv`, and now carries `rank`, `group_rank`, `unit` and `source`.
+
+Tests: `test_ranges.py` 175 (+21), `RatePanel.test.tsx` 15,
+`FossilRanges.test.tsx` 15 (+2), live +6. Checked by mutation, 14 of 14
+caught: a LAD on the Flood's end read as after it, a caveat removed, `#` left
+unquoted, the census on the `data` extent (which fails on a dataset the
+calibration cannot reach — caught only after that test was added), the CLI
+naming the dataset by path or ignoring `--policy`, the bridge dropping the
+rank or ignoring the table, extinctions drawn where turnover is unresolved,
+in-Flood rates annualised, a tiny count drawn as nothing, the caveat hidden
+from power users, the download using another policy, and the on-end note
+never shown.
 
 ---
 

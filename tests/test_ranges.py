@@ -11,8 +11,12 @@ bundled PBDB datasets appear only where the loader must accept them; the
 numbers they produce are pinned in `test_characterization.py`.
 """
 
+import csv
+import io
+import json
 import math
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -20,21 +24,29 @@ import pytest
 from card.calibrate import solve_flood_rate
 from card.chronology import Chronology
 from card.models import ConstantDecayModel
+from card.cli import main as card_main
+from card.config import RunConfig, example_config_text
 from card.ranges import (
+    BIN_COLUMNS,
     DAYS_PER_YEAR,
     FLOOD_BINS,
     POST_FLOOD_BINS,
+    RANGE_COLUMNS,
     SCHEMA,
     Interval,
     IntervalDataset,
     MappedInterval,
+    csv_document,
     load_dataset,
     map_intervals,
+    parse_csv,
     parse_dataset,
     rate_bins,
     suggest_scale,
+    to_csv,
     window_for,
 )
+from card.series import SeriesConstraint
 
 CHRON = Chronology()
 START, END = CHRON.flood_start_age, CHRON.flood_end_age      # 4400, 4399
@@ -310,6 +322,76 @@ def test_the_bundled_datasets_load(key, count, rank):
 def test_the_oldest_proboscidean_is_read_in_years():
     dataset = load_dataset(DATA / "proboscidea-pbdb.json")
     assert max(iv.fad_early for iv in dataset.intervals) == 59.24e6
+
+
+# ----------------------------------------------------------------------- csv
+#
+# The cases are shared with the TypeScript port, which must agree with them
+# exactly; see the file's own comment.
+
+CSV_CASES = json.loads(
+    (Path(__file__).parent / "data" / "ranges_csv_cases.json")
+    .read_text(encoding="utf-8"))["cases"]
+
+
+def _csv_text(case):
+    csv = case["csv"]
+    return csv if isinstance(csv, str) else "\n".join(csv) + "\n"
+
+
+@pytest.mark.parametrize("case", CSV_CASES, ids=[c["name"] for c in CSV_CASES])
+def test_the_shared_csv_cases(case):
+    text = _csv_text(case)
+    if "error" in case:
+        with pytest.raises(ValueError) as caught:
+            parse_csv(text, case["label"])
+        assert str(caught.value) == case["error"]
+    else:
+        assert csv_document(text, case["label"]) == case["document"]
+        assert parse_csv(text, case["label"]) == parse_dataset(case["document"])
+
+
+def test_a_csv_reads_as_its_json():
+    """The hand-written three rows of §4.1, once in each format."""
+    text = "\n".join([
+        "# label: Hand-written",
+        "label,fad_early_ma,fad_late_ma,lad_early_ma,lad_late_ma",
+        "Too old,700,690,680,670",
+        "In the Flood,300,300,300,300",
+        "After it,50,49,10,9",
+    ])
+    rows = [("Too old", 700, 690, 680, 670), ("In the Flood", 300, 300, 300, 300),
+            ("After it", 50, 49, 10, 9)]
+    as_json = parse_dataset({
+        "schema": SCHEMA, "label": "Hand-written", "unit": "Ma",
+        "intervals": [dict(zip(("label", "fad_early", "fad_late", "lad_early",
+                                "lad_late"), row)) for row in rows],
+    })
+    assert parse_csv(text) == as_json
+
+
+def test_a_row_error_names_the_line_not_the_index():
+    text = "\n".join([
+        "# a comment, so line and index differ",
+        "label,fad_early_ma,fad_late_ma,lad_early_ma,lad_late_ma",
+        "Fine,5,4,3,2",
+        "",
+        "Backwards,4,5,3,2",
+    ])
+    with pytest.raises(ValueError, match=r"^line 5: interval 'Backwards': "
+                                         r"fad_early .* is younger"):
+        parse_csv(text, "x")
+
+
+def test_load_dataset_reads_a_csv_by_its_suffix(tmp_path):
+    path = tmp_path / "My Turtles.CSV"
+    path.write_text("label,fad_early_ka,fad_late_ka,lad_early_ka,lad_late_ka\n"
+                    "A,5,4,3,2\n", encoding="utf-8")
+    dataset = load_dataset(path)
+    assert dataset.label == "My Turtles"
+    assert dataset.unit == "ka"
+    assert dataset.intervals[0].fad_early == 5000.0
+    assert load_dataset(str(path)) == dataset
 
 
 # ----------------------------------------------------------------------------
@@ -807,3 +889,286 @@ def test_dataset_rows_are_validated_on_construction():
                               clade_extinct=True)
     assert dataset.intervals[0].extant is False
     assert isinstance(dataset.intervals, tuple)
+
+
+# ----------------------------------------------------------------------------
+# The CSV a reader takes away: `to_csv` and `card ranges`
+# ----------------------------------------------------------------------------
+
+STAMP = datetime(2026, 12, 7, 12, 0, tzinfo=timezone.utc)
+EDGES = (
+    ma(66.0, 66.0, 61.6, 59.2, label="starts on the Flood's end"),
+    ma(72.1, 70.0, 68.0, 66.0, label="ends on it"),
+    ma(83.6, 72.1, 83.6, 72.1, label="one bin"),
+)
+
+
+def written(model, dataset, **kw):
+    kw.setdefault("generated", STAMP)
+    return to_csv(model, CHRON, dataset, **kw)
+
+
+def table(text):
+    """Header lines, then the rows as dicts keyed by column."""
+    lines = text.split("\n")
+    header = [l for l in lines if l.startswith("#")]
+    body = "\n".join(l for l in lines if not l.startswith("#"))
+    return header, list(csv.DictReader(io.StringIO(body)))
+
+
+def number(cell):
+    return None if cell == "" else float(cell)
+
+
+@pytest.fixture(scope="module")
+def fixture_dataset():
+    return IntervalDataset(label="fixture", intervals=FIXTURE + EDGES,
+                           rank="species")
+
+
+def test_the_csv_reproduces_section_2_5(kpg):
+    """Proboscidea at K/Pg, maximum policy: §2.5's binned curve, from the file."""
+    _, rows = table(written(kpg, load_dataset(DATA / "proboscidea-pbdb.json"),
+                            policy="maximum"))
+    post = [r for r in rows if r["phase"] == "post_flood"]
+    assert [int(r["originations"]) for r in post] == [0, 0, 12, 120, 79, 6, 0]
+    peak = max(post, key=lambda r: float(r["origination_rate"]))
+    assert (peak["lo"], peak["hi"], peak["origination_rate"]) == (
+        "100.0", "500.0", "0.3")
+    assert {r["unit"] for r in post} == {"year"}
+
+
+def test_the_csv_reproduces_section_2_8(kpg):
+    """Ammonoid genera at K/Pg: counted per day, and the turnover unresolved."""
+    _, rows = table(written(kpg, load_dataset(DATA / "ammonoidea-pbdb.json")))
+    flood = [r for r in rows if r["phase"] == "flood"]
+    assert {r["unit"] for r in flood} == {"day"}
+    by_lo = {r["lo"]: r for r in flood}
+    assert by_lo["30.0"]["originations"] == "1313"
+    assert by_lo["30.0"]["extinctions"] == "1314"
+    assert float(by_lo["30.0"]["origination_rate"]) == pytest.approx(43.8, abs=0.05)
+    assert by_lo["30.0"]["turnover_resolved"] == "false"
+
+
+def test_bin_rows_are_rate_bins_verbatim(kpg, fixture_dataset):
+    _, rows = table(written(kpg, fixture_dataset))
+    bins = rate_bins(map_intervals(kpg, CHRON, fixture_dataset.intervals),
+                     CHRON)
+    assert len(rows) == len(bins)
+    for r, b in zip(rows, bins):
+        assert tuple(r) == BIN_COLUMNS
+        assert r["phase"] == b.phase and r["unit"] == b.unit
+        assert (float(r["lo"]), float(r["hi"])) == (b.lo, b.hi)
+        assert (int(r["originations"]), int(r["extinctions"])) == (
+            b.originations, b.extinctions)
+        assert float(r["origination_rate"]) == b.origination_rate
+        assert float(r["extinction_rate"]) == b.extinction_rate
+        assert int(r["standing_diversity"]) == b.standing_diversity
+        assert number(r["median_duration"]) == b.median_duration
+        assert r["turnover_resolved"] == str(b.turnover_resolved).lower()
+
+
+def test_range_rows_are_the_mapping_in_input_order(kpg, fixture_dataset):
+    _, rows = table(written(kpg, fixture_dataset, table="ranges"))
+    mapped = map_intervals(kpg, CHRON, fixture_dataset.intervals)
+    assert [r["label"] for r in rows] == [m.label for m in mapped]
+    for r, m in zip(rows, mapped):
+        assert tuple(r) == RANGE_COLUMNS
+        assert float(r["fad_secular_age_yr"]) == m.fad_secular_age
+        assert number(r["fad_true_age_ybp"]) == m.fad_true_age
+        assert number(r["lad_true_age_ybp"]) == m.lad_true_age
+        assert number(r["duration_true_yr"]) == m.duration_true
+        assert r["in_range"] == str(m.in_range).lower()
+        # One instant, one unit: never a day and a year for the same end.
+        for end in ("fad", "lad"):
+            day_, after = r[f"{end}_flood_day"], r[f"{end}_years_after_flood"]
+            assert not (day_ and after)
+            assert bool(day_) == (r[f"{end}_phase"] == "flood")
+            assert bool(after) == (r[f"{end}_phase"] == "post_flood")
+
+
+def test_range_phases_follow_the_boundary_rule(kpg, fixture_dataset):
+    """A FAD on the Flood's end is after it; a LAD on it is inside it."""
+    _, rows = table(written(kpg, fixture_dataset, policy="maximum",
+                            table="ranges"))
+    rows = {r["label"]: r for r in rows}
+    starts = rows["starts on the Flood's end"]
+    assert (starts["fad_phase"], starts["fad_years_after_flood"],
+            starts["fad_flood_day"]) == ("post_flood", "0.0", "")
+    ends = rows["ends on it"]
+    assert (ends["lad_phase"], ends["lad_flood_day"]) == ("flood", "365.25")
+    assert rows["starts before the calibration"]["fad_phase"] == "out_of_range"
+    assert rows["wholly before it"]["lad_phase"] == "out_of_range"
+    assert rows["living"]["lad_phase"] == "post_flood"
+    assert rows["living"]["lad_years_after_flood"] == repr(END)
+
+
+def test_the_header_carries_the_model_the_data_and_the_caveats(kpg):
+    text = written(kpg, load_dataset(DATA / "ammonoidea-pbdb.json"),
+                   constraints=[SeriesConstraint("K/Pg", END, 66e6, 1e-15)],
+                   description="preset masoretic-kpg")
+    header, _ = table(text)
+    joined = "\n".join(header)
+    for field in ("# generated: 2026-12-07T12:00:00Z", "# source: preset masoretic-kpg",
+                  "age_of_earth=6056.0", "k_PF=", "# lambda_F2:",
+                  "# constraint: K/Pg: 4399.0 YBP -> 66000000.0 yr apparent",
+                  "# dataset: Ammonoidea: 2836 intervals, rank genus",
+                  "clade extinct", "The Paleobiology Database",
+                  "# range policy: midpoint"):
+        assert field in joined
+    # Section 7, every point of it, and the rank: these are genera.
+    for claim in ("not a measured speciation rate", "sampling statistic",
+                  "not dates", "null model", "rank genus, not species",
+                  "Never convert one into the other", "turnover_resolved"):
+        assert claim in joined
+    # The model lines are the series file's, so both files describe a model
+    # the same way.
+    params = next(l for l in header if l.startswith("# parameters: "))
+    assert dict(kv.split("=") for kv in params[14:].split())["k_F"] == repr(
+        kpg.params.k_F)
+
+
+def test_a_species_file_has_no_rank_caveat(kpg):
+    header, _ = table(written(kpg, load_dataset(DATA / "proboscidea-pbdb.json")))
+    assert not any("not species" in l for l in header)
+
+
+def test_the_census_and_the_aggregate():
+    """N/Q, maximum: §2.5's 169 inside the Flood and 35 on its end."""
+    nq = solve_flood_rate(pre_flood_secular_age=541e6,
+                          post_flood_secular_age=2.58e6,
+                          ice_age_secular_age=12000.0, chronology=CHRON).model
+    header, _ = table(written(nq, load_dataset(DATA / "proboscidea-pbdb.json"),
+                              policy="maximum"))
+    census = next(l for l in header if l.startswith("# census:"))
+    assert census == (
+        "# census: of 217 first appearances, 0 are older than the calibration "
+        "reaches, 0 fall before the Flood, 169 inside it and 48 after it; 35 "
+        "of those sit exactly on its end")
+    rate = next(l for l in header if l.startswith("# post-Flood rate:"))
+    assert rate.startswith(
+        f"# post-Flood rate: 48 first appearances in 4399.0 years, {48 / 4399.0!r} per year.")
+
+
+def test_text_is_quoted_so_it_survives_a_reader(kpg):
+    awkward = 'Genus, "species" #2'
+    dataset = IntervalDataset(
+        label="line one\nline two", rank=None,
+        intervals=(replace(EDGES[2], label=awkward, group="a,b"),
+                   replace(EDGES[2], label="plain", group="#2")))
+    text = written(kpg, dataset, table="ranges")
+    header, rows = table(text)
+    assert (rows[0]["label"], rows[0]["group"]) == (awkward, "a,b")
+    # pandas' comment='#' cuts a line at an unquoted '#', even mid-row.
+    assert '\nplain,"#2",' in text
+    # A newline in the dataset's label cannot end its header line early.
+    assert "# dataset: line one line two: 2 intervals, rank not stated" in header
+    assert any("taxa of unstated rank" in l for l in header)
+
+
+def test_same_inputs_same_bytes_and_the_stamp_is_utc(kpg, fixture_dataset):
+    assert written(kpg, fixture_dataset) == written(kpg, fixture_dataset)
+    later = STAMP.astimezone(timezone(timedelta(hours=-6)))
+    assert written(kpg, fixture_dataset, generated=later) == written(
+        kpg, fixture_dataset)
+    text = written(kpg, fixture_dataset)
+    assert text.endswith("\n") and not text.endswith("\n\n")
+    assert "\r" not in text
+
+
+def test_a_dataset_the_calibration_cannot_reach_still_writes(kpg):
+    """Nothing to chart is still a file: the census says where it all went."""
+    old = IntervalDataset(label="too old", rank="species",
+                          intervals=(FIXTURE[6], replace(FIXTURE[6], label="also")))
+    header, rows = table(written(kpg, old))
+    assert any("of 2 first appearances, 2 are older than the calibration "
+               "reaches" in line for line in header)
+    assert {int(r["originations"]) for r in rows} == {0}
+
+
+def test_one_interval_is_singular(kpg):
+    one = IntervalDataset(label="one", intervals=EDGES[:1], rank="species")
+    header, _ = table(written(kpg, one))
+    assert "# dataset: one: 1 interval, rank species" in header
+
+
+def test_an_instantaneous_flood_has_no_flood_rows(kpg, fixture_dataset):
+    # The bins follow the chronology's Flood, not the model's, so a zero-length
+    # one has no days to bin whatever the model says.
+    instant = Chronology(flood_end_date=CHRON.flood_start_date)
+    _, rows = table(to_csv(kpg, instant, fixture_dataset, generated=STAMP))
+    assert rows and {r["phase"] for r in rows} == {"post_flood"}
+
+
+@pytest.mark.parametrize("change, message", [
+    ({"policy": "longest"}, "policy"),
+    ({"table": "both"}, "table"),
+    ({"dataset": FIXTURE}, "must be an IntervalDataset"),
+])
+def test_to_csv_rejects_bad_input(kpg, fixture_dataset, change, message):
+    kw = {"dataset": fixture_dataset, **change}
+    dataset = kw.pop("dataset")
+    with pytest.raises(ValueError, match=message):
+        written(kpg, dataset, **kw)
+
+
+@pytest.fixture
+def run_config(tmp_path):
+    path = tmp_path / "run.yaml"
+    path.write_text(example_config_text(), encoding="utf-8")
+    return path
+
+
+def expected_from_config(config_path, dataset_path, **kw):
+    """What `card ranges` must write: `to_csv`, given the config's solve."""
+    config = RunConfig.from_file(config_path)
+    result = config.solve_exactly()
+    ordered = sorted(config.constraints, key=lambda c: c.young_age,
+                     reverse=True)
+    return to_csv(
+        result.model, config.chronology, load_dataset(dataset_path),
+        constraints=[SeriesConstraint(c.label or f"{c.young_age:g} YBP",
+                                      c.young_age, c.secular_age, r)
+                     for c, r in zip(ordered, result.residuals)],
+        description=(f"card ranges {Path(dataset_path).name} "
+                     f"--config {Path(config_path).name}"),
+        generated=STAMP, **kw)
+
+
+@pytest.mark.parametrize("policy, which", [("midpoint", "bins"),
+                                           ("maximum", "ranges")])
+def test_card_ranges_writes_to_csv_byte_for_byte(run_config, tmp_path,
+                                                 policy, which):
+    out = tmp_path / "out.csv"
+    dataset = DATA / "testudines-pbdb.json"
+    status = card_main(["ranges", str(dataset), "--config", str(run_config),
+                        "--policy", policy, "--table", which,
+                        "--generated", "2026-12-07T12:00:00Z", "-o", str(out)])
+    assert status == 0
+    assert out.read_bytes() == expected_from_config(
+        run_config, dataset, policy=policy, table=which).encode("utf-8")
+
+
+def test_card_ranges_writes_to_stdout_and_reads_a_csv(run_config, tmp_path,
+                                                      capsys):
+    upload = tmp_path / "three.csv"
+    upload.write_text(
+        "label,fad_early_ma,fad_late_ma,lad_early_ma,lad_late_ma\n"
+        "Too old,700,690,680,670\nIn the Flood,300,300,300,300\n"
+        "After it,50,49,10,9\n", encoding="utf-8")
+    status = card_main(["ranges", str(upload), "--config", str(run_config),
+                        "--generated", "2026-12-07T12:00:00"])
+    assert status == 0
+    assert capsys.readouterr().out == expected_from_config(run_config, upload)
+
+
+@pytest.mark.parametrize("args, message", [
+    (["--generated", "yesterday"], "--generated must be an ISO 8601 time"),
+    (["--config", "missing.yaml"], "missing.yaml"),
+])
+def test_card_ranges_reports_problems_without_a_traceback(run_config, capsys,
+                                                          args, message):
+    argv = ["ranges", str(DATA / "proboscidea-pbdb.json"),
+            "--config", str(run_config), *args]
+    assert card_main(argv) == 2
+    assert message in capsys.readouterr().err
