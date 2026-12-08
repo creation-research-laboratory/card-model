@@ -110,24 +110,26 @@ export function PostFloodRates({
           })}
         </tbody>
       </table>
-      <p className="rate-caveat">
-        {years !== undefined ? (
-          <>The number that first appear after the Flood, divided by the {count(years)}{" "}
-          years since it ended. </>
-        ) : null}
-        It counts first appearances under this calibration and is not a measured
-        speciation rate: the calibration decides which side of the Flood&rsquo;s end
-        each one lands, and the fossils play no part in fitting it.
-        {genera.length ? ` ${genera.join(" and ")} ${genera.length > 1 ? "count" : "counts"} genera, not species.` : ""}
-      </p>
       {powerUser ? null : (
-        <p className="rate-caveat">
-          Only the count moves: it changes with the post-Flood boundary, the range
-          policy and custom parameters, and the chronology sets the years. The Ice Age
-          setting leaves it unchanged — it rearranges ranges within the post-Flood
-          period but moves none across the Flood&rsquo;s end. How originations are
-          spread over those years is what the chart shows.
-        </p>
+        <>
+          <p className="rate-caveat">
+            {years !== undefined ? (
+              <>The number that first appear after the Flood, divided by the {count(years)}{" "}
+              years since it ended. </>
+            ) : null}
+            It counts first appearances under this calibration and is not a measured
+            speciation rate: the calibration decides which side of the Flood&rsquo;s end
+            each one lands, and the fossils play no part in fitting it.
+            {genera.length ? ` ${genera.join(" and ")} ${genera.length > 1 ? "count" : "counts"} genera, not species.` : ""}
+          </p>
+          <p className="rate-caveat">
+            Only the count moves: it changes with the post-Flood boundary, the range
+            policy and custom parameters, and the chronology sets the years. The Ice Age
+            setting leaves it unchanged — it rearranges ranges within the post-Flood
+            period but moves none across the Flood&rsquo;s end. How originations are
+            spread over those years is what the chart shows.
+          </p>
+        </>
       )}
     </section>
   );

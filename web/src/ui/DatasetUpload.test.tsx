@@ -109,6 +109,14 @@ describe("the control", () => {
       "From mine.csv, read in this page: nothing was sent anywhere, and it is gone when you reload.");
   });
 
+  it("names an upload's file to a power user, without the note", () => {
+    render({ uploaded, value: UPLOAD_KEY, shown: uploaded.dataset }, true);
+    expect(container.querySelector(".dataset-note")!.textContent).toBe("From mine.csv.");
+    // A bundled dataset's source is provenance, not a note, and stays.
+    render({}, true);
+    expect(container.querySelector(".dataset-note")!.textContent).toMatch(/^The Paleobiology Database/);
+  });
+
   it("does not link a URL an uploaded file supplies unless it is https", () => {
     const sourced = { ...proboscidea, source: { name: "Somewhere", url: "javascript:alert(1)" } };
     render({ shown: sourced });

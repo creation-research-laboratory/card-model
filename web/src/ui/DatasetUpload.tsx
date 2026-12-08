@@ -147,8 +147,8 @@ export function DatasetUpload({
       <p className="dataset-note">
         {isUpload && shown === uploaded.dataset ? (
           <>
-            From <span className="file-name">{uploaded.fileName}</span>, read in this page:
-            nothing was sent anywhere, and it is gone when you reload.
+            From <span className="file-name">{uploaded.fileName}</span>
+            {powerUser ? "." : <>, read in this page: nothing was sent anywhere, and it is gone when you reload.</>}
           </>
         ) : shown ? <Provenance dataset={shown} /> : null}
       </p>

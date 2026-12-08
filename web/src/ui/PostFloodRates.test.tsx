@@ -159,9 +159,11 @@ describe("the table", () => {
     expect(container.textContent).toContain("The Ice Age setting leaves it unchanged");
   });
 
-  it("keeps the caveat for a power user and drops the explanation", () => {
+  it("drops the caveats for a power user and keeps the table", () => {
     render(ROWS, vi.fn(), true);
-    expect(container.textContent).toContain("not a measured speciation rate");
+    expect(container.querySelector(".rate-caveat")).toBeNull();
+    expect(container.textContent).not.toContain("not a measured speciation rate");
     expect(container.textContent).not.toContain("The Ice Age setting leaves it unchanged");
+    expect(cells()).toHaveLength(ROWS.length);
   });
 });

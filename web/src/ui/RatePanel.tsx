@@ -18,8 +18,11 @@
  *   shorter than their bin, first and last appearances land in the same bin
  *   and the two counts coincide by construction (1,313 against 1,314), so a
  *   second bar would invite a comparison that means nothing;
- * - the peak bin, and the §7 caveats, which survive power-user mode because
- *   the number will travel further than the method.
+ * - the peak bin, and the §7 caveats.
+ *
+ * Power-user mode drops the caveats and notes as well as the explanation. The
+ * ≈ marks stay, and say why on hover; so does a download error; and the CSV
+ * keeps every caveat in its header, since the file travels without the page.
  *
  * The bins come from the mapping the chart already has -- `card.ranges.
  * rate_bins`, or its port in `ranges.ts` for the precomputed source -- so the
@@ -162,7 +165,7 @@ export function RatePanel({ series, dataset, calibration, onDownload, willStartD
         <PhaseChart key={c.phase} {...c} one={one} many={many} />
       ))}
 
-      {unresolved.length > 0 ? (
+      {!powerUser && unresolved.length > 0 ? (
         <p className="notice rate-warning">
           <strong>
             Turnover is unresolved in {unresolved.length === 1
@@ -174,7 +177,7 @@ export function RatePanel({ series, dataset, calibration, onDownload, willStartD
           difference between the counts would mean nothing.
         </p>
       ) : null}
-      {onEnd > 0 ? (
+      {!powerUser && onEnd > 0 ? (
         <p className="notice rate-warning">
           <strong>{count(onEnd)} first appearances sit exactly on the Flood&rsquo;s end,</strong>{" "}
           which is a calibration anchor: their oldest possible first appearance
@@ -183,23 +186,25 @@ export function RatePanel({ series, dataset, calibration, onDownload, willStartD
           edge, not {count(onEnd)} separate events.
         </p>
       ) : null}
-      {!series.exact ? (
+      {!powerUser && !series.exact ? (
         <p className="notice">
           Counted from interpolated positions, so a range within hours of a bin
           edge can land in its neighbour. The download uses the full model.
         </p>
       ) : null}
 
-      <p className="rate-caveat">
-        First and last appearances under an assumed calibration, not measured
-        speciation or extinction rates. The model was fitted to radiometric
-        pairs and the ranges mapped through it, so they are not evidence for it.
-        Bracket edges are stratigraphic boundaries, not dates: a tall bar can be
-        one shared edge rather than a pulse, and whether the clustering exceeds
-        what the calibration&rsquo;s own compression produces needs a null model
-        this does not have.
-        {notSpecies ? <> This counts {dataset.rank ? many : "rows of unstated rank"}, not species.</> : null}
-      </p>
+      {powerUser ? null : (
+        <p className="rate-caveat">
+          First and last appearances under an assumed calibration, not measured
+          speciation or extinction rates. The model was fitted to radiometric
+          pairs and the ranges mapped through it, so they are not evidence for it.
+          Bracket edges are stratigraphic boundaries, not dates: a tall bar can be
+          one shared edge rather than a pulse, and whether the clustering exceeds
+          what the calibration&rsquo;s own compression produces needs a null model
+          this does not have.
+          {notSpecies ? <> This counts {dataset.rank ? many : "rows of unstated rank"}, not species.</> : null}
+        </p>
+      )}
 
       <BinTable bins={bins} many={many} />
 

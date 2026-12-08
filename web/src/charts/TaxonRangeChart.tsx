@@ -424,7 +424,7 @@ export function TaxonRangeChart({
                 calibration={calibration} rank={dataset.rank} digits={digits} />
       </div>
 
-      {win && win.outOfRange > 0 ? (
+      {!powerUser && win && win.outOfRange > 0 ? (
         <p className="notice" style={{ marginTop: ".6rem" }}>
           <strong>
             {count(win.outOfRange)} of {count(total)} {noun} first appear earlier
@@ -434,14 +434,14 @@ export function TaxonRangeChart({
           young-earth date. They are listed in their groups, not drawn.
         </p>
       ) : null}
-      {win && hidden > 0 ? (
+      {!powerUser && win && hidden > 0 ? (
         <p className="notice" style={{ marginTop: ".6rem" }}>
           {count(hidden)} of {count(total)} {noun} fall outside this view
           {win.extent === "flood" && win.postFlood ? ", most of them after the Flood year" : ""}.
           {" "}Their rows say where they are.
         </p>
       ) : null}
-      {!series.exact ? (
+      {!powerUser && !series.exact ? (
         <p className="notice" style={{ marginTop: ".6rem" }}>
           Positions are interpolated from the preset&rsquo;s table: within{" "}
           {PRECOMPUTED_RANGE_ACCURACY.floodHours} hours inside the Flood, and{" "}
