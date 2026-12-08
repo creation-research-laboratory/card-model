@@ -18,7 +18,15 @@ import {
   type GeneralParams,
   type GeologicColumn,
   type GeologicUnit,
+  type IntervalDataset,
+  type IntervalOptions,
   type LambdaSeries,
+  type MappedInterval,
+  type MappedSeries,
+  type RangePolicy,
+  type RangeWindow,
+  type RangesCsvTable,
+  type RateBin,
   type Series,
   ModelError,
   UnsupportedRequestError,
@@ -209,6 +217,42 @@ export class PyodideSource implements ModelSource {
     return payload.csv;
   }
 
+  /**
+   * The fossil-range download, as CSV text: the rate bins, or every range.
+   *
+   * Live-source only for the same reason as `csv`: the file is written by
+   * `card.ranges.to_csv`, the function behind `card ranges`, so the two give
+   * the same bytes, and interpolated positions cannot honour that. The whole
+   * dataset goes across, metadata included, because the header cites it.
+   */
+  async rangesCsv(
+    calibration: Calibration,
+    dataset: IntervalDataset,
+    { policy = "midpoint", table = "bins", description, generated }: {
+      policy?: RangePolicy; table?: RangesCsvTable;
+      description?: string; generated?: Date;
+    } = {},
+  ): Promise<string> {
+    const payload = this.unwrap<{ csv: string }>(
+      await this.transport.call("ranges_csv", JSON.stringify({
+        chronology: calibration.chronology,
+        params: calibration.params,
+        dataset,
+        policy,
+        table,
+        description: description ?? "custom parameters",
+        generated: (generated ?? new Date()).toISOString(),
+        constraints: calibration.constraints.map((c, i) => ({
+          label: c.label,
+          trueAge: c.trueAge,
+          secularAge: c.secularAge,
+          residual: calibration.residuals[i] ?? 0,
+        })),
+      })),
+    );
+    return payload.csv;
+  }
+
   async series(calibration: Calibration, points = 400): Promise<Series> {
     const payload = this.unwrap<{ trueAge: number[]; secularAge: number[] }>(
       await this.transport.call("series", JSON.stringify({
@@ -242,6 +286,42 @@ export class PyodideSource implements ModelSource {
       })),
     );
     return { ...payload, exact: true };
+  }
+
+  async intervals(
+    calibration: Calibration,
+    dataset: IntervalDataset,
+    { policy = "midpoint", extent = "data" }: IntervalOptions = {},
+  ): Promise<MappedSeries> {
+    type Row = Omit<MappedInterval,
+      "label" | "group" | "id" | "extant" | "occurrences" | "zeroLength">;
+    const payload = this.unwrap<{
+      intervals: Row[]; window: RangeWindow; bins: RateBin[];
+    }>(await this.transport.call("map_intervals", JSON.stringify({
+      chronology: calibration.chronology,
+      params: calibration.params,
+      dataset: {
+        label: dataset.label,
+        cladeExtinct: dataset.cladeExtinct,
+        intervals: dataset.intervals,
+      },
+      policy,
+      extent,
+    })));
+    // The bridge sends numbers only, in input order; the names are ours.
+    const intervals = payload.intervals.map((row, i): MappedInterval => {
+      const iv = dataset.intervals[i];
+      return {
+        label: iv.label,
+        group: iv.group,
+        id: iv.id,
+        extant: dataset.cladeExtinct && iv.extant === true ? false : iv.extant,
+        occurrences: iv.occurrences,
+        ...row,
+        zeroLength: row.fadSecularAge === row.ladSecularAge,
+      };
+    });
+    return { intervals, window: payload.window, bins: payload.bins, policy, exact: true };
   }
 
   async forwardAge(calibration: Calibration, trueAge: number): Promise<number> {
