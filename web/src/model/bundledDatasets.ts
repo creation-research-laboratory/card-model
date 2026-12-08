@@ -4,15 +4,17 @@
  * Which ones, and what they are called, comes from `data/pbdb-datasets.json`
  * -- the same registry `tools/fetch_pbdb.py` builds them from -- so bundling
  * a fourth clade is a data change. The files themselves are emitted as
- * hashed assets and fetched on selection: Ammonoidea is 534 kB, and a reader
- * who never opens the fossil chart should not pay for it.
+ * hashed assets and fetched at run time rather than bundled into the app's
+ * script: Ammonoidea is 534 kB (54 kB compressed). The fossil section asks
+ * for all of them, the selected one first, because its rate table compares
+ * every clade.
  *
- * A bundled file goes through `parseDataset` exactly as an upload will
- * (plan §1): there is no second, trusted path.
+ * A bundled file goes through `parseDatasetFile` exactly as an upload does
+ * (plan §1): text in, by file name, with no second, trusted path.
  */
 
 import registry from "../../data/pbdb-datasets.json";
-import { parseDataset } from "./ranges.js";
+import { parseDatasetFile } from "./ranges.js";
 import type { IntervalDataset } from "./types.js";
 
 const urls = import.meta.glob("../../data/*-pbdb.json", {
@@ -52,9 +54,9 @@ export function loadBundledDataset(
     pending = fetcher(known.url)
       .then((r) => {
         if (!r.ok) throw new Error(`could not load ${known.label} (HTTP ${r.status})`);
-        return r.json();
+        return r.text();
       })
-      .then(parseDataset);
+      .then((text) => parseDatasetFile(`${key}-pbdb.json`, text));
     // A failed fetch is not cached, so choosing the dataset again retries.
     pending.catch(() => cache.delete(key));
     cache.set(key, pending);

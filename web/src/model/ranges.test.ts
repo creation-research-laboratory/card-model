@@ -9,12 +9,13 @@
  * the rules hold without Pyodide.
  */
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
   BOUNDARY_RTOL, DAYS_PER_YEAR, FLOOD_BINS, SCHEMA,
-  daysAfterOnset, mapIntervals, parseDataset, rangeFor, rateBins,
-  trueAgeMapper, windowFor, yearsAfterFlood,
+  csvDocument, daysAfterOnset, mapIntervals, parseCsv, parseDataset,
+  parseDatasetFile, rangeFor, rateBins, trueAgeMapper, windowFor, yearsAfterFlood,
 } from "./ranges.js";
 import { bundledDataset, defaultRequest, makeSource } from "./testData.js";
 import {
@@ -145,6 +146,93 @@ describe("parsing the interchange format", () => {
     const extra = { $comment: ["x"], source: { name: "somewhere" },
       filtering: {}, summary: {}, review: {} };
     expect(parseDataset({ ...doc(), ...extra }).source).toEqual({ name: "somewhere" });
+  });
+});
+
+/** The CSV reader's contract, shared with `card.ranges`; see the file's comment. */
+interface CsvCase {
+  name: string;
+  label: string | null;
+  csv: string | string[];
+  document?: Record<string, unknown>;
+  error?: string;
+}
+const CSV_CASES = (JSON.parse(readFileSync(
+  new URL("../../../tests/data/ranges_csv_cases.json", import.meta.url), "utf8",
+)) as { cases: CsvCase[] }).cases;
+const csvText = ({ csv }: CsvCase) => (typeof csv === "string" ? csv : `${csv.join("\n")}\n`);
+
+describe("reading a CSV", () => {
+  it.each(CSV_CASES.map((c) => [c.name, c] as const))("%s", (_, c) => {
+    const text = csvText(c);
+    if (c.error !== undefined) {
+      expect(() => parseCsv(text, c.label)).toThrow(DatasetError);
+      expect(() => parseCsv(text, c.label)).toThrow(
+        new RegExp(`^${c.error.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+    } else {
+      expect(csvDocument(text, c.label)).toEqual(c.document);
+      expect(parseCsv(text, c.label)).toEqual(parseDataset(c.document));
+    }
+  });
+
+  it("is the same dataset as the JSON it stands for", () => {
+    const csv = [
+      "# label: Hand-written",
+      "label,fad_early_ma,fad_late_ma,lad_early_ma,lad_late_ma",
+      "Too old,700,690,680,670",
+      "In the Flood,300,300,300,300",
+      "After it,50,49,10,9",
+    ].join("\n");
+    const json = parseDataset({
+      schema: SCHEMA, label: "Hand-written", unit: "Ma",
+      intervals: [
+        ["Too old", 700, 690, 680, 670], ["In the Flood", 300, 300, 300, 300],
+        ["After it", 50, 49, 10, 9],
+      ].map(([label, fad_early, fad_late, lad_early, lad_late]) =>
+        ({ label, fad_early, fad_late, lad_early, lad_late })),
+    });
+    expect(parseCsv(csv)).toEqual(json);
+  });
+
+  it("names the line, not the index, for a row parseDataset rejects", () => {
+    const csv = [
+      "# a comment, so line and index differ",
+      "label,fad_early_ma,fad_late_ma,lad_early_ma,lad_late_ma",
+      "Fine,5,4,3,2",
+      "",
+      "Backwards,4,5,3,2",
+    ].join("\n");
+    expect(() => parseCsv(csv, "x")).toThrow(/^line 5: interval 'Backwards': fadEarly .* is younger/);
+  });
+});
+
+describe("reading a file of either kind", () => {
+  const csv = "label,fad_early_ka,fad_late_ka,lad_early_ka,lad_late_ka\nA,5,4,3,2\n";
+  const json = JSON.stringify({
+    schema: SCHEMA, label: "From JSON", unit: "ka",
+    intervals: [{ label: "A", fad_early: 5, fad_late: 4, lad_early: 3, lad_late: 2 }],
+  });
+
+  it("goes by the extension, and labels a CSV by its file name", () => {
+    const fromCsv = parseDatasetFile("My Turtles.CSV", csv);
+    expect(fromCsv.label).toBe("My Turtles");
+    expect(fromCsv.intervals[0].fadEarly).toBe(5000);
+    expect(parseDatasetFile("data/x.json", json).label).toBe("From JSON");
+  });
+
+  it("sniffs a file whose name does not say", () => {
+    expect(parseDatasetFile("export.txt", csv).label).toBe("export");
+    expect(parseDatasetFile("download", `﻿  ${json}`).label).toBe("From JSON");
+  });
+
+  it("says when JSON does not parse", () => {
+    expect(() => parseDatasetFile("broken.json", "{\"schema\": ")).toThrow(
+      /^not valid JSON \(.+\)\.$/);
+  });
+
+  it("takes the bundled files by the same path", () => {
+    const text = readFileSync(new URL("../../data/proboscidea-pbdb.json", import.meta.url), "utf8");
+    expect(parseDatasetFile("proboscidea-pbdb.json", text)).toEqual(bundledDataset("proboscidea"));
   });
 });
 

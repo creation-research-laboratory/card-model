@@ -21,7 +21,7 @@
 import { useMemo, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { groupMarkers, labelForGroup, markersFor, type Marker } from "./breakpoints.js";
-import { formatAge, formatDuration, formatMultiplier } from "./format.js";
+import { formatAge, formatDuration, formatMultiplier, pluralRank } from "./format.js";
 import {
   buildAxis, describeAge, diversityBars, EXPANSION_STEP, initiallyExpanded,
   layoutRows, phaseOf, summarizeGroups, tickLabel,
@@ -38,8 +38,17 @@ interface Props {
   series: MappedSeries;
   dataset: IntervalDataset;
   calibration: Calibration;
-  /** Rendered in the caption beside the other controls: the dataset picker. */
+  /** Rendered in the caption above the chart's own controls: the dataset choice. */
   picker?: ReactNode;
+  /** Rendered after `picker`, before the chart's own controls: the clade rates. */
+  summary?: ReactNode;
+  /**
+   * Names the dataset. When it changes the view starts afresh -- extent,
+   * scales, which groups are open -- as for a new chart. It is a prop rather
+   * than a React `key` because a remount would also replace `picker`, taking
+   * keyboard focus off the select the reader just used.
+   */
+  resetKey?: string;
   width?: number;
 }
 
@@ -69,14 +78,7 @@ const EXTENTS: ReadonlyArray<{ key: WindowExtent; label: string }> = [
   { key: "full", label: "Full timeline" },
 ];
 
-function plural(rank: string | null, n: number): string {
-  if (!rank) return n === 1 ? "range" : "ranges";
-  if (n === 1) return rank;
-  if (rank === "genus") return "genera";
-  if (rank === "family") return "families";
-  if (rank === "species") return "species";
-  return `${rank}s`;
-}
+const plural = pluralRank;
 
 function clip(label: string, chars = LABEL_CHARS): string {
   return label.length > chars ? `${label.slice(0, chars - 1)}…` : label;
@@ -93,7 +95,9 @@ function heightOf(row: Row): number {
   return row.kind === "group" ? GROUP_HEIGHT : MEMBER_HEIGHT;
 }
 
-export function TaxonRangeChart({ series, dataset, calibration, picker, width = 720 }: Props) {
+export function TaxonRangeChart({
+  series, dataset, calibration, picker, summary, resetKey, width = 720,
+}: Props) {
   const powerUser = usePowerUser();
   const chronology = calibration.chronology;
   const innerW = width - MARGIN.left - MARGIN.right;
@@ -115,6 +119,18 @@ export function TaxonRangeChart({ series, dataset, calibration, picker, width = 
   const [expanded, setExpanded] = useState<Set<string>>(
     () => initiallyExpanded(groups, series.intervals.length));
   const [shown, setShown] = useState<Map<string, number>>(() => new Map());
+  // React's pattern for state that follows a prop: reset during render, which
+  // re-renders at once, before anything stale reaches the screen.
+  const [viewFor, setViewFor] = useState(resetKey);
+  if (viewFor !== resetKey) {
+    setViewFor(resetKey);
+    setExtent(series.window.extent);
+    setFloodScale(null);
+    setPostScale(null);
+    setHover(null);
+    setExpanded(initiallyExpanded(groups, series.intervals.length));
+    setShown(new Map());
+  }
 
   // The source answered for the data extent; the others are the same ranges
   // windowed differently, which the port does without another round trip.
@@ -208,6 +224,8 @@ export function TaxonRangeChart({ series, dataset, calibration, picker, width = 
   const phases = (["flood", "post_flood", "pre_flood"] as const)
     .filter((p) => groups.some((g) => g.counts[p] > 0));
   const anyPoints = series.intervals.some((m) => m.zeroLength && m.inRange);
+  // A file with no group column is one "ungrouped" row, already open.
+  const grouped = series.intervals.some((m) => m.group !== null);
   const total = series.intervals.length;
   const noun = plural(dataset.rank, total);
 
@@ -218,13 +236,16 @@ export function TaxonRangeChart({ series, dataset, calibration, picker, width = 
         {powerUser ? null : (
           <p>
             Each {plural(dataset.rank, 1)} from its first appearance to its last,
-            converted through this calibration and grouped by{" "}
-            {dataset.groupRank ?? "group"}. Click a group to list its members.
+            converted through this calibration
+            {!grouped ? ". "
+              : dataset.groupRank ? <> and grouped by {dataset.groupRank}. </> : " and grouped. "}
+            {grouped ? "Click a group to list its members. " : null}
             Colour says whether a range begins inside the Flood or after it.
           </p>
         )}
+        {picker}
+        {summary}
         <div className="range-controls">
-          {picker}
           <div className="segmented" role="group" aria-label="Fossil chart time range">
             {EXTENTS.map(({ key, label }) => (
               <button key={key} type="button" aria-pressed={extent === key}

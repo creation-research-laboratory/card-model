@@ -278,6 +278,345 @@ export function parseDataset(doc: unknown): IntervalDataset {
   };
 }
 
+// ----------------------------------------------------------------------- csv
+//
+// A port of `card.ranges`' CSV layer, line for line: a CSV is translated into
+// the JSON document and handed to `parseDataset`, so every rule lives in one
+// place. Both sides are pinned to `tests/data/ranges_csv_cases.json`, which
+// is why the parser is written out: the two must split a file identically,
+// malformed quoting included.
+
+/** The suffix on a bound column names its unit: `fad_early_ma` is in Ma. */
+const CSV_UNITS: Record<string, IntervalDataset["unit"]> = { ma: "Ma", ka: "ka", yr: "yr" };
+const CSV_TEXT_COLUMNS = ["id", "label", "group"];
+const CSV_COLUMNS = [
+  "id", "label", "group", ...FILE_BOUNDS.map((b) => `${b}_<unit>`), "occurrences", "extant",
+];
+const CSV_HEADER_KEYS = ["label", "rank", "group_rank", "clade_extinct", "source"];
+const CSV_BOUND = /^(fad_early|fad_late|lad_early|lad_late)_([a-z]+)$/;
+/** `key: value`. Not `key://`, so a comment may start with a URL. */
+const CSV_HEADER_FIELD = /^([a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)?)\s*:(?!\/\/)(.*)$/;
+/** A plain decimal: not `Number()`'s `0x10` or `Infinity`, nor Python's `inf`. */
+const CSV_NUMBER = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
+const CSV_WHOLE = /^\d+$/;
+const CSV_ROW_INDEX = /^intervals\[(\d+)\]/;
+
+type CsvRecord = [line: number, cells: string[]];
+
+/** Split CSV text into (first line, cells) records, RFC 4180 quoting. */
+function csvRecords(text: string, line: number): CsvRecord[] {
+  const records: CsvRecord[] = [];
+  const n = text.length;
+  let i = 0;
+  while (i < n) {
+    const start = line;
+    const row: string[] = [];
+    for (;;) {
+      let j = i;
+      while (j < n && (text[j] === " " || text[j] === "\t")) j++;
+      if (j < n && text[j] === '"') {
+        const opened = line;
+        const parts: string[] = [];
+        i = j + 1;
+        for (;;) {
+          if (i >= n) throw new DatasetError(`line ${opened}: a quoted value is never closed.`);
+          const c = text[i];
+          if (c === '"') {
+            if (i + 1 < n && text[i + 1] === '"') {
+              parts.push('"');
+              i += 2;
+              continue;
+            }
+            i += 1;
+            break;
+          }
+          if (c === "\n" || (c === "\r" && text[i + 1] !== "\n")) line += 1;
+          parts.push(c);
+          i += 1;
+        }
+        while (i < n && (text[i] === " " || text[i] === "\t")) i++;
+        if (i < n && !",\r\n".includes(text[i])) {
+          throw new DatasetError(`line ${line}: a quoted value must be followed by a ` +
+            "comma or the end of the line.");
+        }
+        row.push(parts.join(""));
+      } else {
+        while (j < n && !",\r\n".includes(text[j])) j++;
+        row.push(text.slice(i, j));
+        i = j;
+      }
+      if (i < n && text[i] === ",") {
+        i += 1;
+        continue;
+      }
+      break;
+    }
+    if (i < n) {
+      i += text.startsWith("\r\n", i) ? 2 : 1;
+      line += 1;
+    }
+    records.push([start, row]);
+  }
+  return records;
+}
+
+/** The leading `#` lines: fields, comments, where the columns begin, and their line. */
+function csvHeader(text: string): {
+  fields: Map<string, string | boolean>; comments: string[]; offset: number; line: number;
+} {
+  const fields = new Map<string, string | boolean>();
+  const comments: string[] = [];
+  const n = text.length;
+  let pos = 0;
+  let line = 1;
+  while (pos < n) {
+    let end = pos;
+    while (end < n && text[end] !== "\r" && text[end] !== "\n") end++;
+    let content = text.slice(pos, end).trim();
+    if (content && !content.startsWith("#")) break;
+    pos = end + (text.startsWith("\r\n", end) ? 2 : 1);
+    const here = line;
+    line += 1;
+    content = content.slice(1).trim();
+    const match = CSV_HEADER_FIELD.exec(content);
+    if (!match) {
+      if (content) comments.push(content);
+      continue;
+    }
+    const key = match[1];
+    const value = match[2].trim();
+    if (key === "unit") {
+      throw new DatasetError(`line ${here}: the unit goes in the column names, not the ` +
+        "header -- fad_early_ma, fad_early_ka or fad_early_yr.");
+    }
+    if (!(CSV_HEADER_KEYS.includes(key) || key.startsWith("source."))) {
+      throw new DatasetError(`line ${here}: unknown header key '${key}'.  Allowed: ` +
+        `${[...CSV_HEADER_KEYS].sort().join(", ")}, source.<field>.  A ` +
+        "'#' line that does not begin 'key:' is a comment.");
+    }
+    // `source` is the source's name; the rest of it is `source.<field>`.
+    const canonical = key === "source" ? "source.name" : key;
+    if (fields.has(canonical)) throw new DatasetError(`line ${here}: '${key}' is given twice.`);
+    if (!value) throw new DatasetError(`line ${here}: '${key}' has no value.`);
+    if (key === "clade_extinct") {
+      const lower = value.toLowerCase();
+      if (lower !== "true" && lower !== "false") {
+        throw new DatasetError(`line ${here}: clade_extinct must be true or false, ` +
+          `got '${value}'.`);
+      }
+      fields.set(canonical, lower === "true");
+    } else {
+      fields.set(canonical, value);
+    }
+  }
+  return { fields, comments, offset: pos, line };
+}
+
+/** Map column names to document keys; returns the keys and the unit. */
+function csvColumns(names: string[], line: number): { keys: string[]; unit: string } {
+  if (names.length === 1) {
+    for (const [sep, called] of [[";", "semicolons"], ["\t", "tabs"]] as const) {
+      if (names[0].includes(sep)) {
+        throw new DatasetError(`line ${line}: the column names are separated by ` +
+          `${called}.  Save the file as comma-separated values.`);
+      }
+    }
+  }
+  const keys: string[] = [];
+  const units: string[] = [];
+  const unknown: string[] = [];
+  for (const raw of names) {
+    const name = raw.trim().toLowerCase();
+    const match = CSV_BOUND.exec(name);
+    if ((FILE_BOUNDS as readonly string[]).includes(name)) {
+      throw new DatasetError(`line ${line}: column '${name}' needs its unit: ${name}_ma, ` +
+        `${name}_ka or ${name}_yr.`);
+    }
+    let key: string;
+    if (match && match[2] in CSV_UNITS) {
+      key = match[1];
+      units.push(match[2]);
+    } else if (CSV_TEXT_COLUMNS.includes(name) || name === "occurrences" || name === "extant") {
+      key = name;
+    } else if (name === "") {
+      key = "";
+    } else {
+      unknown.push(`'${raw.trim()}'`);
+      continue;
+    }
+    if (key && keys.includes(key)) {
+      throw new DatasetError(`line ${line}: column '${name}' appears twice.`);
+    }
+    keys.push(key);
+  }
+  if (unknown.length) {
+    throw new DatasetError(`line ${line}: unknown column(s) ${unknown.join(", ")}.  ` +
+      `Allowed: ${CSV_COLUMNS.join(", ")}, where <unit> is ma, ka or yr.`);
+  }
+  const distinct = [...new Set(units)].sort();
+  if (distinct.length > 1) {
+    throw new DatasetError(`line ${line}: the bound columns mix units ` +
+      `(${distinct.join(", ")}); use one.`);
+  }
+  const unit = units.length ? units[0] : "<unit>";
+  const missing = ["label", ...FILE_BOUNDS]
+    .filter((k) => !keys.includes(k))
+    .map((k) => (k === "label" ? k : `${k}_${unit}`));
+  if (missing.length) {
+    throw new DatasetError(`line ${line}: missing column(s) ${missing.join(", ")}.`);
+  }
+  return { keys, unit };
+}
+
+function csvCell(key: string, column: string, cell: string, line: number): unknown {
+  if ((FILE_BOUNDS as readonly string[]).includes(key)) {
+    if (!cell) throw new DatasetError(`line ${line}: ${column} is empty.`);
+    if (!CSV_NUMBER.test(cell)) {
+      throw new DatasetError(`line ${line}: ${column} must be a number, got '${cell}'.`);
+    }
+    return Number(cell);
+  }
+  if (key === "occurrences") {
+    if (!CSV_WHOLE.test(cell)) {
+      throw new DatasetError(`line ${line}: occurrences must be a whole number, got ` +
+        `'${cell}'.`);
+    }
+    return Number(cell);
+  }
+  if (key === "extant") {
+    const lower = cell.toLowerCase();
+    if (lower !== "true" && lower !== "false") {
+      throw new DatasetError(`line ${line}: extant must be true, false or empty, got ` +
+        `'${cell}'.`);
+    }
+    return lower === "true";
+  }
+  return cell;
+}
+
+function csvParse(
+  text: string, label: string | null,
+): { doc: Record<string, unknown>; lines: number[] } {
+  if (text.startsWith("﻿")) text = text.slice(1);
+  const { fields, comments, offset, line: first } = csvHeader(text);
+  const records = csvRecords(text.slice(offset), first)
+    .filter(([, cells]) => cells.some((c) => c.trim()));
+  if (!records.length) throw new DatasetError("the file has no column names.");
+  const [headLine, names] = records[0];
+  const { keys, unit } = csvColumns(names, headLine);
+  const columns = names.map((name) => name.trim());
+
+  const rows: Record<string, unknown>[] = [];
+  const lines: number[] = [];
+  for (const [line, all] of records.slice(1)) {
+    let cells = all;
+    if (cells[0].trim().startsWith("#")) {
+      throw new DatasetError(`line ${line}: '#' lines belong above the column names.`);
+    }
+    if (cells.length > keys.length) {
+      if (cells.slice(keys.length).some((c) => c.trim())) {
+        throw new DatasetError(`line ${line}: ${cells.length} values, but only ` +
+          `${keys.length} columns.`);
+      }
+      cells = cells.slice(0, keys.length);
+    }
+    const row: Record<string, unknown> = {};
+    keys.forEach((key, index) => {
+      const cell = index < cells.length ? cells[index].trim() : "";
+      if (!key) {
+        if (cell) {
+          throw new DatasetError(`line ${line}: a value sits under a column with no name.`);
+        }
+        return;
+      }
+      if (!cell && !(FILE_BOUNDS as readonly string[]).includes(key)) return;
+      row[key] = csvCell(key, columns[index], cell, line);
+    });
+    rows.push(row);
+    lines.push(line);
+  }
+
+  const doc: Record<string, unknown> = {};
+  if (comments.length) doc.$comment = comments;
+  doc.schema = SCHEMA;
+  const name = (fields.get("label") as string | undefined) || label;
+  fields.delete("label");
+  if (!name) {
+    throw new DatasetError("the file has no label: add a '# label: <name>' line above " +
+      "the column names.");
+  }
+  doc.label = name;
+  for (const key of ["rank", "group_rank", "clade_extinct"]) {
+    if (fields.has(key)) {
+      doc[key] = fields.get(key);
+      fields.delete(key);
+    }
+  }
+  if (fields.size) {
+    doc.source = Object.fromEntries(
+      [...fields].map(([key, value]) => [key.slice("source.".length), value]));
+  }
+  doc.unit = CSV_UNITS[unit];
+  doc.intervals = rows;
+  return { doc, lines };
+}
+
+/**
+ * Translate a CSV into the interchange document, without validating it. As
+ * `card.ranges.csv_document`, whose docstring describes the layout.
+ *
+ * @param label The dataset's label when the file has no `# label:` line --
+ *   the upload control passes the file name.
+ */
+export function csvDocument(text: string, label: string | null = null): Record<string, unknown> {
+  return csvParse(text, label).doc;
+}
+
+/**
+ * Read a CSV dataset: `csvDocument`, then `parseDataset`. A row error names
+ * the file's line, not the `intervals[i]` index, which means nothing to
+ * someone holding a CSV.
+ */
+export function parseCsv(text: string, label: string | null = null): IntervalDataset {
+  const { doc, lines } = csvParse(text, label);
+  try {
+    return parseDataset(doc);
+  } catch (err) {
+    if (!(err instanceof DatasetError)) throw err;
+    const match = CSV_ROW_INDEX.exec(err.message);
+    if (!match) throw err;
+    throw new DatasetError(
+      `line ${lines[Number(match[1])]}${err.message.slice(match[0].length)}`);
+  }
+}
+
+/** File types the upload control offers. */
+export const DATASET_FILE_TYPES = ".csv,.json,text/csv,application/json";
+
+/**
+ * Read a dataset file of either kind, by its name: the one path every dataset
+ * takes into the app, bundled or uploaded (plan §1). A name ending `.json`
+ * or `.csv` decides; otherwise a file starting `{` is JSON. A CSV with no
+ * `# label:` line is labelled by the file's name.
+ */
+export function parseDatasetFile(name: string, text: string): IntervalDataset {
+  const base = name.split(/[\\/]/).pop() ?? name;
+  const dot = base.lastIndexOf(".");
+  const ext = dot > 0 ? base.slice(dot + 1).toLowerCase() : "";
+  const stem = dot > 0 ? base.slice(0, dot) : base;
+  const json = ext === "json" || (ext !== "csv" && text.replace(/^﻿/, "").trimStart().startsWith("{"));
+  if (!json) return parseCsv(text, stem || null);
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text.replace(/^﻿/, ""));
+  } catch (err) {
+    // The name is the caller's to show: the upload control already says
+    // which file it could not read.
+    throw new DatasetError(`not valid JSON (${err instanceof Error ? err.message : String(err)}).`);
+  }
+  return parseDataset(doc);
+}
+
 // ------------------------------------------------------------------- mapping
 
 /**

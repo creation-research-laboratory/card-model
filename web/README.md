@@ -97,6 +97,45 @@ A band above the rows shows standing diversity per rate bin. Extent and scale
 toggles re-window locally through the `ranges.ts` port, with no round trip to
 the source.
 
+**Your own data.** Drop a CSV or JSON file on the fossil chart, or open one
+(`DatasetUpload`, wired by `FossilRanges`). It is parsed in the page by
+`parseDatasetFile` — the same entry point the bundled files take — so an
+upload costs no network request and no Pyodide boot, and a bad file is refused
+in the package's words, naming the line, while the previous chart stays up.
+Nothing is kept: the dataset lives in page state and the control says it is
+gone on reload. The CSV layout is `card.ranges.csv_document`'s: column names
+carry the unit (`fad_early_ma`, `_ka`, `_yr`), and `# key: value` lines above
+them set the label, rank and source; "Using your own data" under the control
+shows it and offers a template. A **Range** control picks the policy that
+reads each dated bracket into a range (midpoints, longest, shortest).
+
+**Post-Flood speciation rate** (`PostFloodRates`), a table above the chart,
+one row per clade (and the uploaded file): how many taxa first appear after
+the Flood, divided by the years from its end to the present. The count is the
+window census the chart colours by, so the two cannot disagree. The shown
+clade's row comes from the chart's own mapping and changes with it; the
+others are re-mapped through the same source once the calibration has held
+still for 150 ms (`RATE_SETTLE_MS`), so a slider drag on the live model does
+not queue a batch per step. All three bundled clades are fetched for it. What
+moves the number is measured and stated beside it: the post-Flood boundary,
+the range policy and custom parameters change the count, the chronology sets
+the years, and the Ice Age setting changes nothing — a test checks that on
+every preset and policy, because the table says so.
+
+**Binned rates** (`RatePanel`), below the chart, for the clade on screen: the
+share of first appearances inside the Flood year as the headline, then
+first and last appearances in bins fixed to the Flood: per day inside it, per
+year after it, each phase on its own chart and never converted. This is the
+measure that does respond to the Ice Age setting and `k_PF`. Bins where most
+ranges are shorter than the bin show first appearances alone (≈), because
+there the two counts coincide by construction. The peak bin, a note on
+first appearances tied to the Flood's end, and the plan's caveats are stated
+beside it, and the caveats stay in power-user mode. Its **Download CSV**
+(rate bins, or every range with its young-earth dates) is written by
+`card.ranges.to_csv` in Pyodide, so like the series download it needs the
+live model; it is byte-identical to `card ranges <dataset> --config
+<run.yaml>`, which the live suite checks.
+
 Colors are the first two categorical slots of the reference palette, validated
 in both modes: worst CVD separation ΔE 24.7 light / 26.8 dark against a ≥ 8
 target, contrast ≥ 3:1. Both charts carry a crosshair tooltip and a collapsed
@@ -131,10 +170,12 @@ holds no model logic, deliberately.
 
 **`src/model/ranges.ts`** is the one exception to "no model logic in
 TypeScript". To answer a fossil dataset — bundled or uploaded — without
-booting Pyodide, the precomputed source needs `card.ranges`' parsing, range
-policies, window and rate bins, so they are ported. The port is held to the
-package exactly: the live suite feeds it the package's own mapped ages for
-every preset and bundled dataset and requires identical windows and bins.
+booting Pyodide, the precomputed source needs `card.ranges`' parsing (JSON and
+CSV), range policies, window and rate bins, so they are ported. The port is
+held to the package exactly: the live suite feeds it the package's own mapped
+ages for every preset and bundled dataset and requires identical windows and
+bins, and both CSV readers must turn every case in
+`tests/data/ranges_csv_cases.json` into the same document or the same error.
 Only the age mapping itself is interpolated (see Accuracy).
 
 **`ModelSourceManager`** decides when Pyodide starts. **It does not start on
@@ -333,7 +374,7 @@ is the model in `src/` at the commit that deployed it.
 | `src/model/` | `ModelSource` and its two implementations; `ranges.ts`, the port of `card.ranges` |
 | `src/worker/` | Pyodide runtime, transports, and `bridge.py` |
 | `src/charts/` | the four figures, the breakpoint markers, and `rangeLayout.ts` (the fossil chart's geometry) |
-| `src/ui/` | the shell, the panels, and the persisted preferences |
+| `src/ui/` | the shell, the panels (`FossilRanges` with `DatasetUpload`, `PostFloodRates` and `RatePanel` for the fossil chart), and the persisted preferences |
 | `public/precomputed.json` | generated, **committed** — deployed content |
 | `spike/` | the Phase 2 go/no-go measurements |
 
