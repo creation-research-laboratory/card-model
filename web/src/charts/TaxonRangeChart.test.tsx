@@ -10,6 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { TaxonRangeChart } from "./TaxonRangeChart.js";
+import { PreferencesProvider, STORAGE_KEY } from "../ui/preferences.js";
 import { parseDataset } from "../model/ranges.js";
 import { bundledDataset, makeSource } from "../model/testData.js";
 import type { Calibration, IntervalDataset, MappedSeries } from "../model/types.js";
@@ -24,6 +25,7 @@ let container: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
+  localStorage.clear();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -42,11 +44,14 @@ async function mapped(boundary: string, dataset: IntervalDataset) {
   return { calibration, series, dataset };
 }
 
-function render(props: Awaited<ReturnType<typeof mapped>>) {
+function render(props: Awaited<ReturnType<typeof mapped>>, powerUser = false) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ powerUser }));
   act(() => {
     root.render(
       <StrictMode>
-        <TaxonRangeChart {...props} />
+        <PreferencesProvider>
+          <TaxonRangeChart {...props} />
+        </PreferencesProvider>
       </StrictMode>,
     );
   });
@@ -164,5 +169,32 @@ describe("a small uploaded file", () => {
     expect(container.textContent).toContain("beyond this calibration’s range");
     expect(container.textContent).toMatch(/1 of 3 ranges first appear earlier than this calibration reaches/);
     expect(svg().getAttribute("data-layout")).toBe("split");
+  });
+
+  it("drops its notes for a power user, but not the row they describe", async () => {
+    render(await mapped("kpg", upload), true);
+    expect(container.querySelector(".notice")).toBeNull();
+    expect(container.textContent).not.toMatch(/first appear earlier than this calibration reaches/);
+    expect(container.textContent).not.toContain("Positions are interpolated");
+    expect(container.textContent).toContain("beyond this calibration’s range");
+    // The Flood year leaves "After it" outside the view, which everyone else
+    // is told in a note.
+    click(button("The Flood year"));
+    expect(svg().getAttribute("data-layout")).toBe("flood");
+    expect(container.querySelector(".notice")).toBeNull();
+  });
+
+  it("still tells a power user when a view has nothing to show", async () => {
+    const tooOld = parseDataset({
+      schema: "card.ranges/1", label: "Too old", unit: "Ma",
+      intervals: [{ label: "Ancient", fad_early: 700, fad_late: 690, lad_early: 680, lad_late: 670 }],
+    });
+    const calibration = await source.calibrate({
+      chronology: "masoretic", boundary: "kpg", iceAge: "default", mode: "flood_only",
+    });
+    const series = await source.intervals(calibration, tooOld, { extent: "full" });
+    render({ calibration, series, dataset: tooOld }, true);
+    click(button("Where the data is"));
+    expect(container.querySelector(".notice")!.textContent).toMatch(/^Nothing to show here\. no interval reaches/);
   });
 });

@@ -130,7 +130,8 @@ measure that does respond to the Ice Age setting and `k_PF`. Bins where most
 ranges are shorter than the bin show first appearances alone (≈), because
 there the two counts coincide by construction. The peak bin, a note on
 first appearances tied to the Flood's end, and the plan's caveats are stated
-beside it, and the caveats stay in power-user mode. Its **Download CSV**
+beside it; power-user mode hides those notes and caveats, which the CSV keeps
+in its header. Its **Download CSV**
 (rate bins, or every range with its young-earth dates) is written by
 `card.ranges.to_csv` in Pyodide, so like the series download it needs the
 live model; it is byte-identical to `card ranges <dataset> --config
@@ -334,10 +335,17 @@ else. `#` lines are comments to pandas and R, but not to Excel.
 ## Power-user mode
 
 A checkbox in the header strips the explanatory prose and tightens the spacing,
-remembered in `localStorage`. It hides *explanation* only — warnings, errors,
+remembered in `localStorage`. It hides *explanation* — warnings, errors,
 units and the `≈` marking on interpolated values are shown in every mode, and
 the per-parameter descriptions are visually hidden rather than removed so
 `aria-describedby` still resolves.
+
+The fossil section is the exception. There, power-user mode also hides the
+notes and caveats around the range chart, the rate table and the rate panel:
+the interpolation and out-of-view notes, the turnover and Flood's-end
+warnings, and the plan's caveats. Errors, units, the dataset's source and the
+rate panel's `≈` marks (explained on hover) stay. The downloaded CSV keeps
+every caveat in its header, because the file travels without the page.
 
 ## Deployment
 

@@ -1054,7 +1054,7 @@ across the Flood's end. The table says so in its notes and
 `PostFloodRates.test.tsx` checks it on all 70 presets × 3 policies, so the
 claim cannot go stale. Its caveat is the one §7 requires — first appearances
 under an assumed calibration, not a measured speciation rate; genera for
-Ammonoidea — and survives power-user mode. The shown clade's row reads the
+Ammonoidea — and is hidden in power-user mode (see below). The shown clade's row reads the
 chart's mapping and updates with it; the others re-map once the calibration
 holds still for 150 ms, which keeps a live-model slider drag from queueing
 ~230 ms of worker time per step. All three bundled files are now fetched at
@@ -1077,7 +1077,7 @@ genera at K/Pg peak at 43.8 a day in days 30–60 (1,313 genera).
   warning saying why. Each phase's peak is stated with its bin and count. A
   nonzero count is drawn at least 1.5 px tall. The panel also notes
   interpolated counts, has a bin table, and repeats the §7 caveats, which
-  survive power-user mode.
+  power-user mode hides (see below).
 - **It responds where the aggregate cannot.** Changing the Ice Age at K/Pg
   moves Proboscidea's peak from 0.300 to 0.475 to 1.60 a year (default, 1,000
   yr, 350 yr), while the table's rate stays at 0.0493.
@@ -1118,6 +1118,19 @@ rank or ignoring the table, extinctions drawn where turnover is unresolved,
 in-Flood rates annualised, a tiny count drawn as nothing, the caveat hidden
 from power users, the download using another policy, and the on-end note
 never shown.
+
+**Power-user mode, after F** (2026-12-08). At the author's request, power-user
+mode now hides the fossil section's notes and caveats as well as its
+explanation: the §7 caveats in the rate table and panel, the turnover and
+Flood's-end warnings, the interpolation and out-of-view notes on the chart,
+and the upload's "sent nowhere" line. This reverses the earlier rule that the
+caveats survive the mode, for this section only. What stays: errors (a view
+with nothing to show, a failed download, a refused file), units, the
+dataset's source line with its `provisional` badge, and the panel's ≈ marks,
+whose hover text says why. §7's requirement now rests on the CSV, whose header
+keeps every caveat in every mode. Tests flipped or added in `RatePanel`,
+`PostFloodRates`, `TaxonRangeChart` and `DatasetUpload`; 11 of 11 guards
+caught by mutation.
 
 ---
 

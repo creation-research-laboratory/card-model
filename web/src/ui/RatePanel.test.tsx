@@ -146,11 +146,27 @@ describe("what §5.3 asks of it", () => {
     }
   });
 
-  it("keeps the caveat for a power user and drops the explanation", async () => {
+  it("drops the caveats and notes for a power user, and keeps the numbers", async () => {
+    // Each case shows notes to everyone else: Ammonoidea at K/Pg has
+    // unresolved bins, Proboscidea at N/Q first appearances on the Flood's
+    // end, and both are counted from interpolated positions.
+    const cases = [["ammonoidea", "kpg", "midpoint"], ["proboscidea", "nq", "maximum"]] as const;
+    for (const [clade, boundary, policy] of cases) {
+      await show(clade, { boundary, policy, powerUser: true });
+      expect(container.querySelector(".rate-caveat")).toBeNull();
+      expect(container.querySelector(".notice")).toBeNull();
+      expect(text()).not.toContain("not measured speciation or extinction rates");
+      expect(text()).not.toContain("laid side by side between presets");
+      expect(container.querySelector(".rate-hero")!.textContent).toMatch(/%$/);
+      expect(container.querySelectorAll(".rate-peak").length).toBeGreaterThan(0);
+    }
+  });
+
+  it("keeps the ≈ marks for a power user, explained on hover", async () => {
     await show("ammonoidea", { powerUser: true });
-    expect(text()).toContain("not measured speciation or extinction rates");
-    expect(text()).toContain("This counts genera, not species.");
-    expect(text()).not.toContain("laid side by side between presets");
+    const bin = container.querySelector('.rate-bin[data-resolved="false"]')!;
+    expect(bin.querySelector(".rate-unresolved")!.textContent).toBe("≈");
+    expect(bin.querySelector("title")!.textContent).toContain("turnover is unresolved");
   });
 
   it("says the counts are interpolated when they are", async () => {
@@ -194,9 +210,9 @@ describe("the download", () => {
     expect(text()).toMatch(/5\.8\sMB download/);
   });
 
-  it("shows the package's error instead of saving", async () => {
+  it.each([false, true])("shows the package's error instead of saving (power user: %s)", async (powerUser) => {
     const onDownload = vi.fn(async () => { throw new Error("the model would not boot"); });
-    await show("proboscidea", { onDownload });
+    await show("proboscidea", { onDownload, powerUser });
     await act(async () => {
       container.querySelector<HTMLButtonElement>(".rate-download button")!.click();
     });
