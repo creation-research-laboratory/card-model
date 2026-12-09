@@ -164,7 +164,8 @@ def panel(key: str, presets: Dict[str, Any], dataset) -> Dict[str, Any]:
     """Everything one map panel needs, as plain JSON-able values."""
     from card.grid import (arrival_bins, cell_frames, first_arrival_by_label,
                            map_arrivals)
-    from card.ranges import window_for, years_after_flood
+    from card.ranges import (days_after_onset, window_for,
+                             years_after_flood)
 
     label, model, chronology = calibration(key, presets)
     arrivals = map_arrivals(model, chronology, dataset)
@@ -185,11 +186,15 @@ def panel(key: str, presets: Dict[str, Any], dataset) -> Dict[str, Any]:
             continue
         key_ = (arrival.cell.lat, arrival.cell.lng)
         current = cells.get(key_)
-        if current is None or arrival.true_age > current["age"]:
+        # Against the full-precision age, not the rounded one that goes into
+        # the page: comparing a candidate with a rounded incumbent lets a
+        # later pair displace an earlier one that rounded down to it.
+        if current is None or arrival.true_age > current["exact"]:
             width = arrival.bracket_width
             cells[key_] = {
                 "lat": arrival.cell.lat,
                 "lng": arrival.cell.lng,
+                "exact": arrival.true_age,
                 "age": round(arrival.true_age, 2),
                 "taxon": arrival.taxon,
                 "region": arrival.label,
@@ -202,6 +207,7 @@ def panel(key: str, presets: Dict[str, Any], dataset) -> Dict[str, Any]:
         cell["taxa"] = sum(1 for a in arrivals
                            if (a.cell.lat, a.cell.lng) == key_
                            and a.true_age is not None)
+        del cell["exact"]          # a comparison key, not page data
 
     steps = [{
         "age": round(frame.true_age, 2),
@@ -210,6 +216,12 @@ def panel(key: str, presets: Dict[str, Any], dataset) -> Dict[str, Any]:
         "ties": frame.ties,
         "occupied": frame.occupied,
         "in_flood": frame.true_age >= chronology.flood_end_age,
+        # Days after the Flood's onset inside it, years after its end beyond
+        # it, and never one converted into the other -- the rule card.ranges
+        # keeps.  Each is null on the other side, so the page cannot print a
+        # day as a year by reaching for the wrong field.
+        "flood_day": round(days_after_onset(frame.true_age, chronology), 2)
+        if frame.true_age >= chronology.flood_end_age else None,
         "after": round(years_after_flood(frame.true_age, chronology), 2)
         if frame.true_age < chronology.flood_end_age else None,
     } for frame in frames]
@@ -266,7 +278,9 @@ def render(panels: Sequence[Dict[str, Any]], dataset, land: Dict[str, Any],
         "view": VIEW,
         "scale": SCALE,
         "land": land_paths(land),
-        "regions": {"AFR": "Africa", "ASI": "Asia (PBDB, incl. Arabia)",
+        "regions": {"AFR": "Africa",
+                    "ASI": "Asia (PBDB, incl. Arabia)",
+                    "EUR": "Europe (PBDB, incl. European Russia)",
                     "NOA": "North America (PBDB, incl. Central America)"},
     }
     data = json.dumps(payload, separators=(",", ":"), sort_keys=False)
@@ -284,6 +298,17 @@ def render(panels: Sequence[Dict[str, Any]], dataset, land: Dict[str, Any],
     spreads = [spread(panel) for panel in panels]
     in_flood_cells = [sum(1 for c in panel["cells"] if c["in_flood"])
                       for panel in panels]
+
+    # Two figures the caveats quote, measured rather than typed: a cell's
+    # colour is its *earliest* arrival, so the number that bears on the map is
+    # how many of those rest on one occurrence -- not how many cells hold one
+    # occurrence in all, which is smaller and answers a different question.
+    single_arrival_cells = sum(1 for c in first["cells"]
+                               if c["occurrences"] == 1)
+    widths = sorted(c["bracket"] for c in first["cells"]
+                    if c["bracket"] is not None)
+    median_bracket = round(widths[len(widths) // 2]) if widths else 0
+    window_years = round(first["oldest"] - first["youngest"])
 
     def esc(value: Any) -> str:
         return html.escape(str(value), quote=True)
@@ -362,8 +387,8 @@ footer code {{ font-size: .95em; }}
 </style>
 <main>
 <h1>{esc(TITLE)}</h1>
-<p class="sub">Proboscidea occurrences from Africa, Asia and North America,
-gridded into 2&deg; cells and mapped through the CARD model at two
+<p class="sub">Proboscidea occurrences from Africa, Asia, Europe and North
+America, gridded into 2&deg; cells and mapped through the CARD model at two
 post-Flood contacts.</p>
 
 <p>Each cell is coloured by when a proboscidean first appears in it, under an
@@ -388,21 +413,34 @@ here is evidence for the decay model, and no migration rate is measured.</li>
 {esc(len(first['cells']))} cells at once, because the occurrences behind them
 share one stratigraphic bin. The control steps through those instants; it does
 not interpolate between them.</li>
-<li><b>A single arrival is dated to a fifth of the axis.</b> The median
-bracket is about 377 young-earth years on a 2,021-year window, which is wider
-than the differences between regions below. Cells whose bracket exceeds a
-quarter of the window are hatched.</li>
-<li><b>No route is shown, and none can be.</b> Eight species occur on two of
-the three continents, none on all three, one of the two Asia&ndash;North
-America species appears in America first, and no occupied cell lies in the
-28&deg; of the Bering strip. There are no arrows on this map.</li>
-<li><b>Half the data cannot move.</b> 138 of 334 cells rest on a single
-occurrence and 85 of 178 species never leave one cell. The dense North
-American band is partly a map of where people have collected; 533 of Africa's
-679 species-rank records carry no stated coordinate basis.</li>
-<li><b>Europe is out of scope, not empty.</b> PBDB holds 861 European
-proboscidean occurrences. They are not in this dataset, so the gap between
-Africa and Asia on the map is a choice, not a finding.</li>
+<li><b>A single arrival is dated to a seventh of the axis, at best.</b>
+Across the {esc(len(first["cells"]))} cells drawn here the median bracket is
+{esc(median_bracket)} young-earth years on a {esc(f"{window_years:,}")}-year
+window, and the widest is 3,724. (Over all
+{esc(first["pairs"])} <em>(taxon, cell)</em> pairs, which is what the CSV
+reports, the median is 251.) Either way it is comparable to the gaps between
+regions below. Cells whose bracket exceeds a quarter of the window are
+hatched.</li>
+<li><b>No route is drawn, but the taxa now support one.</b> Adding Europe
+changed this. Over Africa, Asia and North America alone, eight species
+occurred on two continents and <em>none on three</em> &mdash; the aggregate
+ordering had no taxon-level corroboration at all. With Europe, 22 species span
+two or more continents and six span three, among them <em>Mammuthus
+primigenius</em> across Asia, Europe and North America. Europe is the
+connective tissue: 12 of the 22 are Asia&ndash;Europe pairs. Still, only 8 of
+the 22 follow the aggregate order, no occupied cell lies in the 28&deg; of the
+Bering strip, and this map draws no arrows.</li>
+<li><b>Most of these colours are set by one fossil.</b>
+{esc(single_arrival_cells)} of {esc(len(first["cells"]))} cells have their
+first arrival &mdash; the thing the colour shows &mdash; resting on a single
+occurrence, and 96 of 202 species never leave one cell. Sampling is not
+uniform either: the dense North American band is partly a map of where people
+have collected, and 533 of Africa's 679 species-rank records carry no stated
+coordinate basis, against 53 of Europe's 716.</li>
+<li><b>South America is out of scope, not empty.</b> Europe was added on
+2026-12-08; South America, where gomphotheres reached, is still absent, as are
+Australia and Antarctica (which hold no proboscideans). A blank region on this
+map may mean either.</li>
 <li><b>The geography is modern.</b> Coordinates are not rotated to any
 paleogeographic reconstruction. That is weakest in the right panel, whose
 in-Flood arrivals fall in the one interval a catastrophic-plate-tectonics
@@ -413,13 +451,17 @@ account puts large continental motion in.</li>
 <div class="panels" id="panels"></div>
 
 <h2>First arrival by region</h2>
-<p>Each cell counted once, at its earliest arrival. The leading edge is the
-figure to read: across the filter pools measured for this dataset it is stable
-for Africa and Asia and moves 36 years for North America, while the medians
-move by up to a factor of six. Both are smaller than the bracket on any single
-arrival.</p>
+<p>Each cell counted once, at its earliest arrival. <b>Read the leading edge,
+not the median.</b> Across the filter pools measured for this dataset the
+leading edge is stable for Africa and Asia and moves 36 years for North
+America, while the medians move by up to a factor of six &mdash; and with
+Europe in, the median column is not even monotone: Europe's median cell is the
+oldest of the four, older than Asia's, because its occupied cells are dense
+and uniformly well dated rather than spread across the whole window. The
+leading edges are monotone, in the order biogeography expects, with Europe
+between Asia and North America.</p>
 
-<p><b>The ordering survives only under K/Pg.</b> At the K/Pg contact the three
+<p><b>The ordering survives only under K/Pg.</b> At the K/Pg contact the four
 leading edges are {esc(round(spreads[0], 1))} years apart, Africa first. At
 N/Q they are {esc(round(spreads[1], 1))} years apart &mdash; about
 {esc(round(spreads[1] * 365.25))} days &mdash; because
@@ -647,9 +689,8 @@ a function of its inputs, so it can be rebuilt byte for byte with
       }});
       readout.innerHTML = "";
       var when = step.in_flood
-        ? "day " + step.after + " of the Flood year"
-        : "year " + (Math.round((panel.flood_end_age - step.age) * 10) / 10)
-          + " after the Flood";
+        ? "day " + step.flood_day.toFixed(1) + " of the Flood year"
+        : "year " + step.after.toFixed(1) + " after the Flood";
       var line = h("div");
       line.appendChild(h("span", null, "Step " + (index + 1) + " of "
         + panel.steps.length + ": "));

@@ -1,11 +1,11 @@
 # Proboscidean migration in young-earth time — implementation plan
 
-A static artifact: Proboscidea occurrences from Africa, Asia and North America
+A static artifact: Proboscidea occurrences from Africa, Asia, Europe and North America
 gridded into 2° cells, each cell's first appearance of each species mapped
 through a CARD calibration, and the result drawn as a map that advances through
 young-earth time. Built for the K/Pg and N/Q post-Flood contacts.
 
-Status: **all six phases built** on `feat/proboscidea-migration` (§6). Open questions
+Status: **all six phases built**, then **Europe added** (§2.9) on `feat/proboscidea-migration` (§6). Open questions
 1 and 3–5 resolved by the author 2026-12-08; see §8. Written 2026-12-08 against
 `feat/fossil-ranges` at 5869e02, `card` 0.1.0. Every number marked *(measured)*
 was computed in this repo today against a live PaleobioDB pull of
@@ -88,8 +88,21 @@ at all rather than a 2° neighbourhood around each occurrence.
 ## 2. Evidence
 
 All counts: `occs/list.json?base_id=txn:43230&show=coords,loc,paleoloc,class,classext,ident,time,strat,geo,ref,ecospace&limit=all`,
-4,375 occurrences, CC0, accessed 2026-12-08T23:52Z. Three PBDB continents:
-`AFR`, `ASI`, `NOA`.
+4,375 occurrences, CC0, accessed 2026-12-08T23:52Z.
+
+> ### Revised 2026-12-08: Europe added
+>
+> §2.1–§2.8 below were measured over **three** continents (`AFR`, `ASI`,
+> `NOA`). Europe (`EUR`) was added after the artifact was built, on the
+> user's instruction to "complete the picture". **Every figure in §2.1–§2.8
+> is the three-continent measurement and is superseded**; §2.9 carries the
+> four-continent re-measurement, and the tests, the page and
+> `docs/proboscidea-migration.md` are all on the new numbers. The old
+> measurements are kept rather than overwritten because the comparison is
+> itself a finding: §2.8's conclusion reverses.
+>
+> The four continents in scope total **3,969** occurrences, of which
+> **2,366** survive the filter.
 
 ### 2.1 Africa is a third of the record and all of its deep end *(measured)*
 
@@ -317,7 +330,11 @@ three-continent spread — is the artifact's actual quantitative output. Both
 gaps are of the same order as §2.6's ±189-year bracket on a single arrival, so
 the aggregate is what survives the uncertainty, not any individual cell.
 
-### 2.8 No species links all three continents, and Beringia is a hole in the map *(measured)*
+### 2.8 No species links all three continents, and Beringia is a hole in the map *(measured, and reversed by §2.9)*
+
+**Superseded.** With Europe in the dataset this is no longer true: 22 species
+span two or more continents and six span three, *Mammuthus primigenius*
+among them. See §2.9. The three-continent measurement follows.
 
 Eight species occur on two of the three continents, and **none on all three**.
 Each one's earliest cell per continent, pool B, K/Pg, `midpoint`:
@@ -355,6 +372,100 @@ The crossing is therefore a hole in the map rather than a path across it. The
 artifact draws occupancy over time; **it draws no arrows, no paths and no
 Beringian crossing**, and it says so where a reader will look before concluding
 otherwise.
+
+---
+
+### 2.9 Europe, and what it changes *(measured 2026-12-08)*
+
+Europe was added after phases A–F were built. PBDB's `EUR` holds **861**
+Proboscidea occurrences, of which **716** are at species rank and **709**
+survive the basis filter — so Europe is the second-largest contributor after
+North America, and the best documented: only **53** of its 716 species-rank
+rows state no coordinate basis, against **533** of Africa's 679.
+
+**The funnel, four continents.** 3,969 records in `AFR`/`ASI`/`EUR`/`NOA`;
+1,344 dropped for rank, 258 for a political-unit basis, 1 for coordinates
+outside its continent; **2,366 kept, 202 species**, AFR 671 / ASI 349 /
+EUR 709 / NOA 637.
+
+**The grid.** 443 occupied 2° cells (AFR 66 / ASI 124 / EUR 110 / NOA 144),
+**1,005** *(taxon, cell)* pairs, 163 cells on a single occurrence, 96 of 202
+species in one cell. Re-gridding: 1,173 / 1,005 / 742 / 558 pairs at
+1°/2°/5°/10°.
+
+**The continents no longer partition the cells.** 66 + 124 + 110 + 144 = 444
+over 443 distinct cells: the 2° cell at **40°N, 26°E — the Dardanelles** —
+holds occurrences filed under both `ASI` and `EUR`. It is the only one, and
+`test_one_cell_straddles_the_asia_europe_line` pins it, because if a refresh
+makes it two the per-continent tables stop adding up.
+
+**The steps got worse, not better.** 87 distinct pair instants (was 66), of
+which **76** are some cell's first occupation (was 61); the two largest fill
+**65 cells each**. Europe bought 330 more pairs for 21 more instants, so the
+record is more tied, not better resolved. 915 of the 1,005 pairs share an
+instant with at least four others.
+
+**The cline survives, and Europe lands where biogeography expects.** K/Pg,
+`midpoint`, first occupation of each cell:
+
+| | cells | earliest cell occupied | median cell occupied |
+| --- | --- | --- | --- |
+| **AFR** | 66 | **4,370.7 BP** | 3,825.5 BP |
+| **ASI** | 124 | **4,238.9 BP** | 3,761.4 BP |
+| **EUR** | 110 | **4,145.2 BP** | 3,919.2 BP |
+| **NOA** | 144 | **4,089.1 BP** | 3,580.1 BP |
+
+Leading edge: Asia 131.8 years after Africa, Europe **93.7** after Asia,
+North America **56.1** after Europe — 281.6 end to end, unchanged, because
+Africa and North America are still the endpoints. The order is the expected
+one and the direction survives the `maximum` policy.
+
+**But the median column is no longer monotone**, and that is worth more than
+the cline. Europe's median cell (3,919.2) is the *oldest of the four*, older
+than Asia's (3,761.4), because Europe's occupied cells are dense and
+uniformly well dated rather than strung out across the window. A median here
+measures sampling density as much as timing. §2.7's advice — report the
+leading edge, treat the medians as a weak companion — is now not advice but a
+requirement.
+
+**§2.8 reverses.** Over three continents, eight species spanned two and
+**none spanned three**: the aggregate ordering had no taxon-level support at
+all, which was the artifact's weakest point. With Europe, **22 species span
+two or more continents and six span three**:
+
+| span | species |
+| --- | --- |
+| ASI + EUR | 12 |
+| AFR + ASI + EUR | 5 |
+| AFR + EUR | 2 |
+| ASI + EUR + NOA | 1 — *Mammuthus primigenius* |
+| AFR + ASI | 1 |
+| ASI + NOA | 1 |
+
+Europe is the connective tissue the three-continent dataset was missing: 19
+of the 22 involve it. *Mammuthus primigenius* is the one species carrying the
+Beringian link across Asia, Europe and North America. The caveat does not
+disappear — only **8 of the 22** follow the aggregate AFR→ASI→EUR→NOA order,
+and no occupied cell is in the 28° Bering gap — but it changes from "no taxon
+supports this" to "some taxa support this, most are silent". The page says
+so.
+
+**N/Q still collapses it.** 533 of 1,005 arrivals (53%, was 47%) and 215 of
+443 cells are inside the Flood year; the four leading edges are 0.1 years
+apart. The §2.7 addendum stands unchanged and is, if anything, stronger.
+
+**Arrival rate.** Peak 3.18 cells/year in post-Flood years 800–850 (159
+pairs, was 2.64 and 132), 25 non-empty bins.
+
+**Brackets narrow slightly.** Median *(taxon, cell)* bracket 251.3
+young-earth years (was 377.2) on the same 2,021-year window; p90 1,174.3 and
+max 3,723.8 unchanged. Europe's record is better dated than Africa's, so it
+pulls the median down without touching the tail. Measured per *cell* — what
+the map draws — the median is 305.
+
+**What is still missing.** South America (`SOA`, 401 occurrences), which
+gomphotheres reached. Adding it would test the one direction this dataset
+cannot speak to, and it is the obvious next question.
 
 ---
 

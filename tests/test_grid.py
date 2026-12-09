@@ -828,17 +828,18 @@ def test_the_csv_tables_have_their_columns(kpg, real, table, columns):
 def test_the_arrivals_table_is_one_row_per_pair(kpg, real):
     model, chronology = kpg
     _, rows = split(written(model, chronology, real, table="arrivals"))
-    assert len(rows) == 675
-    assert len({(r["taxon"], r["cell_lat"], r["cell_lng"]) for r in rows}) == 675
-    assert {r["region"] for r in rows} == {"AFR", "ASI", "NOA"}
+    assert len(rows) == 1005
+    assert len({(r["taxon"], r["cell_lat"], r["cell_lng"])
+                for r in rows}) == 1005
+    assert {r["region"] for r in rows} == {"AFR", "ASI", "EUR", "NOA"}
     assert all(r["in_range"] == "true" for r in rows)
 
 
 def test_the_regions_table_is_the_headline_result(kpg, real):
     model, chronology = kpg
     _, rows = split(written(model, chronology, real, table="regions"))
-    assert [r["region"] for r in rows] == ["AFR", "ASI", "NOA"]
-    assert [int(r["cells"]) for r in rows] == [66, 124, 144]
+    assert [r["region"] for r in rows] == ["AFR", "ASI", "EUR", "NOA"]
+    assert [int(r["cells"]) for r in rows] == [66, 124, 110, 144]
     ages = [float(r["earliest_true_age"]) for r in rows]
     assert ages == sorted(ages, reverse=True)
 
@@ -846,7 +847,7 @@ def test_the_regions_table_is_the_headline_result(kpg, real):
 def test_the_bins_table_borrows_the_range_columns(kpg, real):
     model, chronology = kpg
     _, rows = split(written(model, chronology, real, table="bins"))
-    assert sum(int(r["originations"]) for r in rows) == 675
+    assert sum(int(r["originations"]) for r in rows) == 1005
     assert {r["unit"] for r in rows} <= {"day", "year"}
 
 
@@ -857,10 +858,11 @@ def test_the_header_carries_the_model_the_grid_and_the_census(kpg, real):
     assert "# CARD gridded occurrences: cell arrivals" in text
     assert "lambda_F=" in text and "k_PF=" in text        # series provenance
     assert "# grid: 2.0 degree cells" in text
-    assert "675 (taxon, cell) pairs in 334 cells" in text
-    assert "61 distinct" in text
-    assert "fills 60 of them at once" in text
-    assert "AFR 4370.7 then ASI 4238.9 then NOA 4089.1" in text
+    assert "1005 (taxon, cell) pairs in 443 cells" in text
+    assert "76 distinct" in text
+    assert "fills 65 of them at once" in text
+    assert ("AFR 4370.7 then ASI 4238.9 then EUR 4145.2 then NOA 4089.1"
+            in text)
 
 
 def test_the_header_carries_the_source_and_the_caveats(kpg, real):
@@ -879,7 +881,7 @@ def test_the_header_carries_the_source_and_the_caveats(kpg, real):
 def test_the_csv_follows_the_cell_size_it_is_given(kpg, real):
     model, chronology = kpg
     head, rows = split(written(model, chronology, real, degrees=10.0))
-    assert len(rows) == 434
+    assert len(rows) == 558
     assert "# grid: 10.0 degree cells" in "\n".join(head)
 
 
@@ -962,7 +964,7 @@ def test_card_grid_passes_the_grid_arguments_through(run_config, capsys):
     assert status == 0
     head, rows = split(capsys.readouterr().out)
     assert "# grid: 10.0 degree cells" in "\n".join(head)
-    assert 0 < len(rows) < 434
+    assert 0 < len(rows) < 558
 
 
 @pytest.mark.parametrize("args, message", [
