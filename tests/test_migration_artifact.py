@@ -223,20 +223,38 @@ def test_the_earliest_cells_are_african(payload):
     assert first[0]["taxon"] == "Eritherium azzouzorum"
 
 
-def test_the_caveats_are_above_the_maps_not_below_them():
-    """§7: the number travels further than the method."""
+def test_the_caveats_sit_below_the_maps_behind_a_collapsed_disclosure():
+    """The maps get top billing, so the caveats are a `<details>` after the
+    region tables, shut on load. §7 still has to reach a reader who does not
+    open it, which is what the `.jump` line above the maps is for: it names
+    the section and links to it, so the page cannot show a map without
+    saying there is something to read."""
     text = PAGE.read_text(encoding="utf-8")
-    assert text.index("What this does and does not show") < text.index(
-        'id="panels"')
+
+    assert text.index('id="panels"') < text.index('id="caveats"')
+    assert text.index('id="regions"') < text.index('id="caveats"')
+
+    # Collapsed: a <details> with no `open` attribute.
+    assert '<details class="caveat" id="caveats">' in text
+    assert "<summary>" in text
+    assert "id=\"caveats\" open" not in text
+
+    # And pointed at from above the maps.
+    jump = text.index('class="jump"')
+    assert jump < text.index('id="panels"')
+    assert 'href="#caveats"' in text[jump:text.index('id="panels"')]
+
     for claim in [
         "no migration rate is measured",
         "There are 81 steps",
-        "this map draws no arrows",
-        "Nothing is out of scope any more",
+        "This map draws no arrows",
+        "A blank region is a real absence",
         "not rotated to any",
         "342 of 513 cells have their",
+        "95 of 203 species never leave one cell",
     ]:
-        assert claim in text, claim
+        # Normalised: the generated HTML wraps, so a claim spans newlines.
+        assert claim in " ".join(text.split()), claim
 
 
 def test_the_page_names_its_sources_and_its_review_state():
@@ -258,7 +276,7 @@ def test_the_page_says_the_cline_does_not_survive_nq():
     assert "0.1 years apart" in text
     assert "37 days" in text
     assert "222 of 513 cells are first" in text
-    assert "not a fact about the fossils" in text
+    assert "is not a migration signal" in text
 
 
 def test_the_two_panels_report_their_own_in_flood_cell_counts(payload):
@@ -346,3 +364,23 @@ def test_the_page_counts_its_own_regions(payload):
     assert f"the {word} leading edges are" in text
     for wrong in {"three", "four", "five"} - {word}:
         assert f"the {wrong} leading edges are" not in text
+
+
+def test_the_page_does_not_narrate_its_own_revisions():
+    """It is a result, not a changelog. Earlier drafts said things like
+    "adding Europe changed this" and "that was not true of earlier versions
+    of this page", which tell a reader about the build history rather than
+    about proboscideans."""
+    text = " ".join(PAGE.read_text(encoding="utf-8").split()).lower()
+    for phrase in [
+        "widening the scope",
+        "adding europe",
+        "europe was added",
+        "south america was added",
+        "earlier versions of this page",
+        "was added on",
+        "out of scope, not empty",
+        "three-continent",
+        "was not true of earlier",
+    ]:
+        assert phrase not in text, phrase
