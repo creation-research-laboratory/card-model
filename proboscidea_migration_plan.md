@@ -5,7 +5,7 @@ gridded into 2° cells, each cell's first appearance of each species mapped
 through a CARD calibration, and the result drawn as a map that advances through
 young-earth time. Built for the K/Pg and N/Q post-Flood contacts.
 
-Status: **all six phases built**, then **Europe and South America added** (§2.9, §2.10) on `feat/proboscidea-migration` (§6). Open questions
+Status: **all six phases built**, then **Europe and South America added** (§2.9, §2.10) and **both chronologies offered** (§2.11) on `feat/proboscidea-migration` (§6). Open questions
 1 and 3–5 resolved by the author 2026-12-08; see §8. Written 2026-12-08 against
 `feat/fossil-ranges` at 5869e02, `card` 0.1.0. Every number marked *(measured)*
 was computed in this repo today against a live PaleobioDB pull of
@@ -544,6 +544,44 @@ Flood year.
 **The map frame had to grow.** South America reaches shifted longitude 322 and
 latitude −42, past the old east edge of 305 and sitting exactly on the old
 south edge; `VIEW` is now −25…332 by −48…80.
+
+### 2.11 The Septuagint, and what a chronology moves *(measured 2026-12-08)*
+
+The page now offers both chronologies in `web/presets/presets.json` behind one
+toggle, since showing the two post-Flood contacts on different timelines would
+be meaningless. Septuagint: age of the earth 7,500, Flood 5,324–5,323 BP, Ice
+Age ending 4,200 BP — **marked provisional in the presets** ("the Flood date
+is the author's figure; age_of_earth is still a placeholder"), which the page
+repeats wherever it is selected rather than presenting the two as equals.
+
+| K/Pg, leading edge | Masoretic | Septuagint |
+| --- | --- | --- |
+| AFR | 4,370.7 | 5,306.1 |
+| ASI | 4,238.9 | 5,227.5 |
+| EUR | 4,145.2 | 5,171.6 |
+| NOA | 4,089.1 | 5,138.1 |
+| SOA | 4,057.6 | 5,119.4 |
+| **span** | **313.1** | **186.7** |
+
+**Same order, 40% less spacing.** The Septuagint presses the same sequence
+into a shorter post-Flood interval, because the Ice Age anchor moves with the
+chronology and the calibration follows it. One more axis on which the
+direction is the result and the magnitude is not — alongside the filter pools
+(§2.3) and the range policies (§2.7).
+
+**What a chronology does not move**, which is what let the page carry four
+panels for the size of two: the 513 cells, the 1,082 pairs, each cell's
+earliest taxon, the 81 step instants and their order, every epoch, and the
+540-of-1,082 in-Flood count at N/Q. All of those are read off the secular
+record, which no chronology touches. The page holds one cell table and one
+step table and gives each panel only the dates — it is 203 KB with four
+calibrations against 301 KB with two.
+
+**The prose had to become dynamic.** Several figures on the page move with
+the chronology (the window, the median bracket, the leading-edge spread), and
+a toggle that left "313.1 years apart" standing over a Septuagint map would
+be worse than no toggle. Those are `data-fill` spans the script sets, and a
+test asserts the Masoretic values are not also hard-coded in the HTML.
 
 ---
 
