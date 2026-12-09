@@ -39,6 +39,10 @@ ANALYSIS = HERE.parent
 ROOT = ANALYSIS.parent
 DATA = ANALYSIS / "data"
 OUT = HERE / "out" / "index.html"
+#: The payload lives beside the page, not inside it.  It is about a megabyte
+#: of cells, steps and coastline paths, and a page carrying that inline would
+#: be unreadable to whoever edits it next.
+DATA_NAME = "data.json"
 
 OCCURRENCES = DATA / "ammonoidea-occs.json.gz"
 COASTLINES = DATA / "ammonoid-coastlines.json"
@@ -464,8 +468,8 @@ PAGE = """<!DOCTYPE html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__</title>
-<meta name="description" content="__SEARCH__">
 <meta name="claude:search" content="__SEARCH__">
+<meta name="description" content="__SEARCH__">
 <style>
 :root {
   --ink: #1b1d21;
@@ -687,7 +691,11 @@ package__VERSION__. Period boundaries are ICS v2023/09.</p>
 </footer>
 </main>
 <script>
-var D = __PAYLOAD__;
+// The payload is a megabyte of cells, steps and coastline paths, so it sits
+// in data.json beside this file rather than inside it: whoever edits the
+// page next reads the HTML, and a megabyte of numbers in the middle of it
+// helps nobody.
+var D = null;
 
 function fmtSpan(panel) {
   var from = panel.firstDay, to = panel.lastDay;
@@ -730,7 +738,9 @@ function view(panel) {
   return { cells: cells, steps: steps };
 }
 
-var state = { chronology: D.chronologies[0][0], step: {}, timer: {} };
+// `chronology` is filled once the payload has loaded; it cannot be read off
+// D here, because D is still null while this runs.
+var state = { chronology: null, step: {}, timer: {} };
 
 // Colour is the ABSOLUTE day of the Flood year, the same scale on both
 // maps, not each map normalised to its own range. Normalising per panel
@@ -954,16 +964,32 @@ function buildToggle() {
   }
 }
 
-buildToggle();
-render();
+function fail(message) {
+  document.getElementById("panels").innerHTML =
+    '<p class="note">Could not load data.json, so the maps are not drawn: '
+    + message + "</p>";
+}
+
+fetch("__DATA__")
+  .then(function (response) {
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    return response.json();
+  })
+  .then(function (data) {
+    D = data;
+    state.chronology = D.chronologies[0][0];
+    buildToggle();
+    render();
+  })
+  .catch(function (error) { fail(String(error)); });
 </script>
 </body>
 </html>
 """
 
 
-def build() -> str:
-    """The whole page, as a string."""
+def build() -> Tuple[str, str]:
+    """The page and its payload, as (html, json)."""
     import card
 
     presets = json.loads(PRESETS.read_text(encoding="utf-8"))
@@ -1067,12 +1093,13 @@ def build() -> str:
         ],
     }
 
+    data = json.dumps(payload, separators=(",", ":"), sort_keys=True)
     ages = [float(s["age"]) for s in coastlines["slices"]]
     version = getattr(card, "__version__", "")
     replacements = {
         "__TITLE__": TITLE,
         "__SEARCH__": SEARCH_TEXT,
-        "__PAYLOAD__": json.dumps(payload, separators=(",", ":")),
+        "__DATA__": DATA_NAME,
         "__SECULAR_OLD__": f"{occ_doc['summary']['oldest_early']:g}",
         "__SECULAR_YOUNG__": f"{occ_doc['summary']['youngest_late']:g}",
         "__PAIRS__": f"{len(base['cells']) and sum(c['taxa'] for c in base['cells']):,}",
@@ -1092,7 +1119,7 @@ def build() -> str:
     left = [n for n in replacements if n in page]
     if left:
         raise SystemExit(f"unreplaced placeholder(s): {left}")
-    return page
+    return page, data
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
@@ -1102,22 +1129,30 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     parser.add_argument("-o", "--out", type=Path, default=OUT)
     args = parser.parse_args(argv)
 
-    page = build()
+    page, data = build()
+    data_path = args.out.with_name(DATA_NAME)
     if args.check:
-        if not args.out.exists():
-            print(f"{args.out} does not exist; run without --check",
+        stale = []
+        for path, built in ((args.out, page), (data_path, data)):
+            if not path.exists():
+                print(f"{path} does not exist; run without --check",
+                      file=sys.stderr)
+                return 1
+            if path.read_text(encoding="utf-8") != built:
+                stale.append(f"{path.name} ({path.stat().st_size:,} bytes "
+                             f"checked in, {len(built):,} built)")
+        if stale:
+            print("stale: " + "; ".join(stale) + "; run without --check",
                   file=sys.stderr)
             return 1
-        current = args.out.read_text(encoding="utf-8")
-        if current != page:
-            print(f"{args.out} is stale ({len(current)} bytes checked in, "
-                  f"{len(page)} built); run without --check", file=sys.stderr)
-            return 1
-        print(f"{args.out} matches the build ({len(page):,} bytes)")
+        print(f"{args.out.parent} matches the build "
+              f"({len(page):,} + {len(data):,} bytes)")
         return 0
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(page, encoding="utf-8")
-    print(f"wrote {args.out} ({len(page):,} bytes)")
+    data_path.write_text(data, encoding="utf-8")
+    print(f"wrote {args.out} ({len(page):,} bytes) and "
+          f"{data_path.name} ({len(data):,} bytes)")
     return 0
 
 

@@ -20,7 +20,9 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "analysis" / "ammonoid_burial" / "build.py"
-PAGE = ROOT / "analysis" / "ammonoid_burial" / "out" / "index.html"
+OUT = ROOT / "analysis" / "ammonoid_burial" / "out"
+PAGE = OUT / "index.html"
+DATA = OUT / "data.json"
 
 
 def _load():
@@ -35,10 +37,7 @@ ab = _load()
 
 @pytest.fixture(scope="module")
 def payload():
-    text = PAGE.read_text(encoding="utf-8")
-    match = re.search(r"^var D = (\{.*\});$", text, re.M)
-    assert match, "the page should carry one payload assignment"
-    return json.loads(match.group(1))
+    return json.loads(DATA.read_text(encoding="utf-8"))
 
 
 @pytest.fixture(scope="module")
@@ -267,8 +266,12 @@ def test_the_page_is_self_contained(page_text):
     opened somewhere else."""
     assert "<script src=" not in page_text
     assert "<link" not in page_text
-    for scheme in ("http://localhost", "fetch(", "XMLHttpRequest"):
-        assert scheme not in page_text
+    assert "XMLHttpRequest" not in page_text
+    # The one fetch is the page's own file, by relative path.
+    fetches = re.findall(r"fetch\(([^)]*)\)", page_text)
+    assert fetches == [f'"{ab.DATA_NAME}"']
+    for host in ("http://", "https://cdn", "//unpkg"):
+        assert host not in page_text.split("<footer>")[0]
 
 
 # ------------------------------------------------------- the committed page
@@ -276,4 +279,16 @@ def test_the_page_is_self_contained(page_text):
 def test_the_committed_page_is_what_the_script_builds():
     """The same claim `--check` makes, run on every OS and Python in the
     matrix: the page is a pure function of the committed data."""
-    assert PAGE.read_text(encoding="utf-8") == ab.build()
+    page, data = ab.build()
+    assert PAGE.read_text(encoding="utf-8") == page
+    assert DATA.read_text(encoding="utf-8") == data
+
+
+def test_the_payload_is_beside_the_page_not_inside_it():
+    """A megabyte of numbers in the middle of the HTML helps nobody who has
+    to edit it next."""
+    text = PAGE.read_text(encoding="utf-8")
+    assert len(text) < 60_000
+    assert "var D = null;" in text
+    assert f'fetch("{ab.DATA_NAME}")' in text
+    assert DATA.stat().st_size > 500_000
