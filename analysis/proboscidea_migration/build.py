@@ -79,6 +79,34 @@ WIDE_BRACKET = 0.25
 
 TITLE = "Proboscidean arrivals in young-earth time"
 
+SEARCH_TEXT = " ".join("""
+Two world maps showing when elephants and their extinct relatives first
+appear in each 2-degree grid square, dated under a young-earth radiometric
+decay model at two different calibration settings. Step through the arrival
+instants with a slider to watch the distribution fill in, hover a cell for
+its species, date and uncertainty, and compare the per-region arrival tables
+below. A paleontology data visualisation built from Paleobiology Database
+occurrence records; a fossil first-appearance map.
+""".split())
+
+#: Cenozoic epochs, as (name, base in Ma, top in Ma), oldest first --
+#: International Chronostratigraphic Chart v2023/09.  An arrival instant is a
+#: secular age, so it lands in one of these; the page names it because "13.32
+#: Ma" means nothing to most readers and "Middle Miocene" does.
+#:
+#: These are the secular timescale's own divisions, quoted to place the
+#: reader, not something the model derives.  The oldest occurrence in the
+#: dataset is 59.24 Ma, so the Paleocene is the oldest epoch reachable.
+EPOCHS = (
+    ("Paleocene", 66.0, 56.0),
+    ("Eocene", 56.0, 33.9),
+    ("Oligocene", 33.9, 23.03),
+    ("Miocene", 23.03, 5.333),
+    ("Pliocene", 5.333, 2.58),
+    ("Pleistocene", 2.58, 0.0117),
+    ("Holocene", 0.0117, 0.0),
+)
+
 
 class BuildError(RuntimeError):
     """Something the page cannot be built from."""
@@ -143,6 +171,28 @@ def land_paths(land: Dict[str, Any]) -> List[str]:
     return paths
 
 
+def epoch_for(secular_age: float) -> Optional[str]:
+    """
+    The Cenozoic epoch a secular age falls in, or None above the chart.
+
+    An epoch owns its base -- its older bound -- and not its top, which is
+    the stratigraphers' own convention: a boundary age is the base of the
+    younger unit, so 2.58 Ma is Pleistocene and 5.333 Ma is Pliocene. Without
+    a rule either way a boundary date would fall in both epochs or neither.
+
+    Args:
+        secular_age: Years before present, not Ma.
+
+    Returns:
+        The epoch's name, or None for an age older than the Paleocene.
+    """
+    ma = secular_age / 1e6
+    for name, base, top in EPOCHS:
+        if top < ma <= base or (ma == 0.0 and top == 0.0):
+            return name
+    return None
+
+
 # ------------------------------------------------------------------- model
 
 def calibration(key: str, presets: Dict[str, Any]):
@@ -198,6 +248,7 @@ def panel(key: str, presets: Dict[str, Any], dataset) -> Dict[str, Any]:
                 "lng": arrival.cell.lng,
                 "exact": arrival.true_age,
                 "age": round(arrival.true_age, 2),
+                "epoch": epoch_for(arrival.arrival.fad_secular_age),
                 "taxon": arrival.taxon,
                 "region": arrival.label,
                 "occurrences": arrival.occurrences,
@@ -222,6 +273,7 @@ def panel(key: str, presets: Dict[str, Any], dataset) -> Dict[str, Any]:
         # it, and never one converted into the other -- the rule card.ranges
         # keeps.  Each is null on the other side, so the page cannot print a
         # day as a year by reaching for the wrong field.
+        "epoch": epoch_for(frame.secular_age),
         "flood_day": round(days_after_onset(frame.true_age, chronology), 2)
         if frame.true_age >= chronology.flood_end_age else None,
         "after": round(years_after_flood(frame.true_age, chronology), 2)
@@ -326,6 +378,7 @@ def render(panels: Sequence[Dict[str, Any]], dataset, land: Dict[str, Any],
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{esc(TITLE)}</title>
+<meta name="claude:search" content="{esc(SEARCH_TEXT)}">
 <style>
 :root {{
   --ink: #16191d; --muted: #5c6672; --rule: #d8dde3; --bg: #fbfbfa;
@@ -387,6 +440,11 @@ button {{
 button:hover {{ border-color: var(--muted); }}
 .readout {{ font-size: .88rem; margin-top: .5rem; min-height: 3.2em; }}
 .readout b {{ font-variant-numeric: tabular-nums; }}
+.readout .epoch {{
+  display: inline-block; background: var(--ink); color: var(--bg);
+  border-radius: 3px; padding: .05rem .45rem; margin-right: .5rem;
+  font-size: .78rem; letter-spacing: .02em; vertical-align: 1px;
+}}
 .readout .flood {{ color: var(--flood); font-weight: bold; }}
 table {{ border-collapse: collapse; font-size: .88rem; margin: .6rem 0; }}
 th, td {{ text-align: right; padding: .25rem .6rem; border-bottom: 1px solid var(--rule); }}
@@ -622,6 +680,7 @@ a function of its inputs, so it can be rebuilt byte for byte with
     var bits = [c.taxon, c.age.toFixed(1) + " BP",
       c.occurrences + (c.occurrences === 1 ? " occurrence" : " occurrences"),
       c.taxa + (c.taxa === 1 ? " taxon" : " taxa") + " here"];
+    if (c.epoch) bits.push(c.epoch);
     if (c.bracket !== null) bits.push("\\u00b1" + Math.round(c.bracket / 2)
       + " yr");
     if (c.in_flood) bits.push("inside the Flood year");
@@ -717,6 +776,12 @@ a function of its inputs, so it can be rebuilt byte for byte with
         ? "day " + step.flood_day.toFixed(1) + " of the Flood year"
         : "year " + step.after.toFixed(1) + " after the Flood";
       var line = h("div");
+      if (step.epoch) {{
+        var tag = h("span", "epoch", step.epoch);
+        tag.title = "Secular epoch the mapped date falls in ("
+          + (step.secular / 1e6).toFixed(3) + " Ma)";
+        line.appendChild(tag);
+      }}
       line.appendChild(h("span", null, "Step " + (index + 1) + " of "
         + panel.steps.length + ": "));
       var b = h("b", null, step.age.toFixed(1) + " BP");
