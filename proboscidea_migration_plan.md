@@ -5,7 +5,7 @@ gridded into 2° cells, each cell's first appearance of each species mapped
 through a CARD calibration, and the result drawn as a map that advances through
 young-earth time. Built for the K/Pg and N/Q post-Flood contacts.
 
-Status: **phases A-C built** on `feat/proboscidea-migration` (§6). Open questions
+Status: **phases A-D built** on `feat/proboscidea-migration` (§6). Open questions
 1 and 3–5 resolved by the author 2026-12-08; see §8. Written 2026-12-08 against
 `feat/fossil-ranges` at 5869e02, `card` 0.1.0. Every number marked *(measured)*
 was computed in this repo today against a live PaleobioDB pull of
@@ -604,10 +604,25 @@ and `first_arrival_by_label` are phase C. Four additions and one correction:
 ### 4.1 `card grid` CLI command
 
 `card grid <occurrences.json> --config run.yaml [--policy ...] [--degrees 2]
-[--table arrivals|bins|regions] [-o out.csv]`, modelled on `card ranges` and
-sharing `series.header_lines` for provenance, so the artifact's numbers are
-reproducible from the command line without the page. One writer behind both
-the CLI and the page, the way `ranges.to_csv` is.
+[--min-occurrences 1] [--table arrivals|bins|regions] [-o out.csv]`, modelled
+on `card ranges` and sharing `series.header_lines` for provenance, so the
+artifact's numbers are reproducible from the command line without the page.
+One writer behind both the CLI and the page, the way `ranges.to_csv` is.
+
+**As built (phase D).** `grid.to_csv` with three tables, the CLI command, and
+`docs/cli.md`. Three notes:
+
+- **The caveats are in the file, not only in the write-up.** Six `# caveat:`
+  lines, including the two §5.3 requires the page to carry — equal-angle cells
+  and modern coordinates — so §7 travels with the numbers. `ranges.to_csv`
+  established the pattern; this follows it.
+- **The header carries the `steps` line**: how many distinct instants the
+  cells are first occupied at, and how many cells the largest fills. That is
+  §2.5 stated where a reader meets the data, before they plot it.
+- **`_timestamp` was factored out of `_run_ranges`** so `--generated` means
+  the same thing in both commands and either file is reproducible byte for
+  byte. `test_grid.py` pins `card grid` to `to_csv` the way `test_ranges.py`
+  pins `card ranges`.
 
 ### 4.2 Tests
 
@@ -762,8 +777,10 @@ Each phase is a commit that leaves the suite green.
   it holds under the `maximum` policy as well as `midpoint`. Deliberately
   before any drawing code, which is what made §2.5's pairs-versus-cells
   conflation visible.
-- **D — `card grid` CLI.** The three tables, shared provenance header, CLI
-  tests pinned byte-for-byte to the writer as `card ranges` is.
+- **D — `card grid` CLI.** *Built.* `grid.to_csv` with the `arrivals`, `bins`
+  and `regions` tables, the shared provenance header and the §7 caveats, the
+  command, `docs/cli.md`, and CLI tests pinned byte-for-byte to the writer as
+  `card ranges` is.
 - **E — the static page.** `build.py`, the template, the coastline conversion,
   the committed `out/index.html`, the `.gitignore` negations. A test that
   `build.py --check` reproduces the committed page byte-for-byte, so a stale

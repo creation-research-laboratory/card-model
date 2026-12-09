@@ -14,8 +14,11 @@ which is how PaleobioDB derives a taxon's own range, so a cell holding a
 taxon's whole record reproduces it.
 """
 
+import csv
 import json
 import math
+from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 
@@ -26,7 +29,11 @@ from card.grid import (ARRIVAL_BINS, DEFAULT_CELL_DEGREES, SCHEMA, Cell,
                        cell_frames, first_arrival_by_label,
                        intervals_for_cells, load_occurrences, map_arrivals,
                        parse_occurrences)
+from card.cli import main as card_main
+from card.config import RunConfig, example_config_text
+from card.grid import ARRIVAL_COLUMNS, REGION_COLUMNS, to_csv
 from card.ranges import Interval, map_intervals, rate_bins, window_for
+from card.series import SeriesConstraint
 
 
 def occ(oid, taxon="Aa one", lat=0.5, lng=20.5, early=20.0, late=15.0,
@@ -779,3 +786,193 @@ def test_grouping_by_region_needs_a_region(kpg):
     data = million(dataset(occ("o1"), unit="yr"))
     with pytest.raises(ValueError, match="no arrival carries a region label"):
         first_arrival_by_label(map_arrivals(model, chronology, data))
+
+
+# --------------------------------------------------- the CSV and `card grid`
+
+STAMP = datetime(2026, 12, 9, 12, 0, 0, tzinfo=timezone.utc)
+OCCS = Path(__file__).resolve().parents[1] / "analysis" / "data" \
+    / "proboscidea-occs.json"
+
+
+def written(model, chronology, data, **kw):
+    kw.setdefault("generated", STAMP)
+    return to_csv(model, chronology, data, **kw)
+
+
+def split(text):
+    """(header comment lines, parsed rows) of a CARD CSV."""
+    lines = text.splitlines()
+    head = [line for line in lines if line.startswith("#")]
+    body = [line for line in lines if not line.startswith("#")]
+    rows = list(csv.DictReader(body))
+    return head, rows
+
+
+@pytest.fixture(scope="module")
+def real():
+    return load_occurrences(OCCS)
+
+
+@pytest.mark.parametrize("table, columns", [
+    ("arrivals", ARRIVAL_COLUMNS),
+    ("regions", REGION_COLUMNS),
+])
+def test_the_csv_tables_have_their_columns(kpg, real, table, columns):
+    model, chronology = kpg
+    _, rows = split(written(model, chronology, real, table=table))
+    assert rows
+    assert tuple(rows[0]) == columns
+
+
+def test_the_arrivals_table_is_one_row_per_pair(kpg, real):
+    model, chronology = kpg
+    _, rows = split(written(model, chronology, real, table="arrivals"))
+    assert len(rows) == 675
+    assert len({(r["taxon"], r["cell_lat"], r["cell_lng"]) for r in rows}) == 675
+    assert {r["region"] for r in rows} == {"AFR", "ASI", "NOA"}
+    assert all(r["in_range"] == "true" for r in rows)
+
+
+def test_the_regions_table_is_the_headline_result(kpg, real):
+    model, chronology = kpg
+    _, rows = split(written(model, chronology, real, table="regions"))
+    assert [r["region"] for r in rows] == ["AFR", "ASI", "NOA"]
+    assert [int(r["cells"]) for r in rows] == [66, 124, 144]
+    ages = [float(r["earliest_true_age"]) for r in rows]
+    assert ages == sorted(ages, reverse=True)
+
+
+def test_the_bins_table_borrows_the_range_columns(kpg, real):
+    model, chronology = kpg
+    _, rows = split(written(model, chronology, real, table="bins"))
+    assert sum(int(r["originations"]) for r in rows) == 675
+    assert {r["unit"] for r in rows} <= {"day", "year"}
+
+
+def test_the_header_carries_the_model_the_grid_and_the_census(kpg, real):
+    model, chronology = kpg
+    head, _ = split(written(model, chronology, real))
+    text = "\n".join(head)
+    assert "# CARD gridded occurrences: cell arrivals" in text
+    assert "lambda_F=" in text and "k_PF=" in text        # series provenance
+    assert "# grid: 2.0 degree cells" in text
+    assert "675 (taxon, cell) pairs in 334 cells" in text
+    assert "61 distinct" in text
+    assert "fills 60 of them at once" in text
+    assert "AFR 4370.7 then ASI 4238.9 then NOA 4089.1" in text
+
+
+def test_the_header_carries_the_source_and_the_caveats(kpg, real):
+    model, chronology = kpg
+    head, _ = split(written(model, chronology, real))
+    text = "\n".join(head)
+    assert "# source license: Creative Commons CC0" in text
+    assert "# source taxon_id: txn:43230" in text
+    caveats = [line for line in head if line.startswith("# caveat:")]
+    assert len(caveats) == 6
+    assert any("no migration rate is measured" in c for c in caveats)
+    assert any("equal-angle cells are not equal-area" in c for c in caveats)
+    assert any("not rotated to any paleogeographic" in c for c in caveats)
+
+
+def test_the_csv_follows_the_cell_size_it_is_given(kpg, real):
+    model, chronology = kpg
+    head, rows = split(written(model, chronology, real, degrees=10.0))
+    assert len(rows) == 434
+    assert "# grid: 10.0 degree cells" in "\n".join(head)
+
+
+@pytest.mark.parametrize("kw, message", [
+    ({"policy": "longest"}, "policy"),
+    ({"table": "everything"}, "table"),
+    ({"degrees": 0.0}, "must be positive"),
+])
+def test_to_csv_rejects_bad_input(kpg, real, kw, message):
+    model, chronology = kpg
+    with pytest.raises(ValueError, match=message):
+        written(model, chronology, real, **kw)
+
+
+def test_to_csv_rejects_an_interval_dataset(kpg, real):
+    """The sibling writer's input, which would otherwise fail obscurely."""
+    model, chronology = kpg
+    with pytest.raises(ValueError, match="must be an OccurrenceDataset"):
+        written(model, chronology, object())
+
+
+def test_the_regions_table_needs_regions(kpg):
+    model, chronology = kpg
+    data = million(dataset(occ("o1"), unit="yr"))
+    with pytest.raises(ValueError, match="needs a region label"):
+        written(model, chronology, data, table="regions")
+
+
+@pytest.fixture
+def run_config(tmp_path):
+    path = tmp_path / "run.yaml"
+    path.write_text(example_config_text(), encoding="utf-8")
+    return path
+
+
+def expected_from_config(config_path, dataset_path, **kw):
+    """What `card grid` must write: `to_csv`, given the config's solve."""
+    config = RunConfig.from_file(config_path)
+    result = config.solve_exactly()
+    ordered = sorted(config.constraints, key=lambda c: c.young_age,
+                     reverse=True)
+    return to_csv(
+        result.model, config.chronology, load_occurrences(dataset_path),
+        constraints=[SeriesConstraint(c.label or f"{c.young_age:g} YBP",
+                                      c.young_age, c.secular_age, r)
+                     for c, r in zip(ordered, result.residuals)],
+        description=(f"card grid {Path(dataset_path).name} "
+                     f"--config {Path(config_path).name}"),
+        generated=STAMP, **kw)
+
+
+@pytest.mark.parametrize("policy, table", [("midpoint", "arrivals"),
+                                           ("maximum", "bins"),
+                                           ("midpoint", "regions")])
+def test_card_grid_writes_to_csv_byte_for_byte(run_config, tmp_path, policy,
+                                               table):
+    """One writer behind the command and the page, as `card ranges` is."""
+    out = tmp_path / "out.csv"
+    status = card_main(["grid", str(OCCS), "--config", str(run_config),
+                        "--policy", policy, "--table", table,
+                        "--generated", "2026-12-09T12:00:00Z", "-o", str(out)])
+    assert status == 0
+    assert out.read_bytes() == expected_from_config(
+        run_config, OCCS, policy=policy, table=table).encode("utf-8")
+
+
+def test_card_grid_writes_to_stdout(run_config, capsys):
+    status = card_main(["grid", str(OCCS), "--config", str(run_config),
+                        "--table", "regions",
+                        "--generated", "2026-12-09T12:00:00"])
+    assert status == 0
+    assert capsys.readouterr().out == expected_from_config(
+        run_config, OCCS, table="regions")
+
+
+def test_card_grid_passes_the_grid_arguments_through(run_config, capsys):
+    status = card_main(["grid", str(OCCS), "--config", str(run_config),
+                        "--degrees", "10", "--min-occurrences", "2",
+                        "--generated", "2026-12-09T12:00:00Z"])
+    assert status == 0
+    head, rows = split(capsys.readouterr().out)
+    assert "# grid: 10.0 degree cells" in "\n".join(head)
+    assert 0 < len(rows) < 434
+
+
+@pytest.mark.parametrize("args, message", [
+    (["--generated", "yesterday"], "--generated must be an ISO 8601 time"),
+    (["--config", "missing.yaml"], "missing.yaml"),
+    (["--degrees", "0"], "must be positive"),
+    (["--min-occurrences", "0"], "must be a positive integer"),
+])
+def test_card_grid_reports_problems_without_a_traceback(run_config, capsys,
+                                                        args, message):
+    argv = ["grid", str(OCCS), "--config", str(run_config), *args]
+    assert card_main(argv) == 2
+    assert message in capsys.readouterr().err
