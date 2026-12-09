@@ -12,6 +12,7 @@ card fit myrun.yaml          # run the MCMC, write chain + figures + summary
 card calibrate myrun.yaml    # solve the same constraints exactly
 card series myrun.yaml       # write the calibrated time series as CSV
 card ranges data.json --config myrun.yaml   # map fossil ranges through it, as CSV
+card grid occs.json --config myrun.yaml     # grid point occurrences and map each cell
 card schema                  # print the parameter spec as JSON Schema
 card --version
 ```
@@ -295,6 +296,62 @@ The web app's fossil-rate download calls the same `card.ranges.to_csv`, so the
 two are byte-identical for the same model, dataset, policy and timestamp; the
 web app's live test suite checks it for all three bundled clades and an
 uploaded CSV.
+
+## Gridded occurrences
+
+`card grid` is the same idea one layer down. Where `card ranges` takes a
+range per taxon, `card grid` takes *point occurrences with coordinates*,
+divides the globe into equal-angle cells, and maps each cell's first
+appearance of each taxon through the calibration — so the question it answers
+is when a clade reaches a *place*, not when it originates:
+
+```bash
+card grid analysis/data/proboscidea-occs.json --config myrun.yaml
+card grid analysis/data/proboscidea-occs.json --config myrun.yaml --table regions
+card grid occs.json --config myrun.yaml --degrees 5 --min-occurrences 2
+card grid occs.json --config myrun.yaml --table bins -o arrivals.csv
+```
+
+The dataset is a `card.occurrences/1` JSON file; the bundled one is
+`analysis/data/proboscidea-occs.json` in the repository, which like the fossil
+ranges is not installed with the package, so the argument is required.
+`--table` picks `arrivals` (one row per *(taxon, cell)* pair, the default),
+`bins` (arrivals per young-earth year in 50-year bins fixed to the Flood) or
+`regions` (per region: how many cells, and when the first and median are
+occupied). `--degrees` overrides the dataset's declared cell size — no cell
+count is stored in the data file, so asking the resolution question is a
+re-grid and not a re-fetch.
+
+The grid rule is worth stating because real data sits on round coordinates: a
+cell owns its southern and western edges and not its northern or eastern ones,
+latitude 90 is clamped into the northernmost row, and longitude 180 folds onto
+−180.
+
+Because a *(taxon, cell)* pair's first appearance is a bracketed secular-age
+interval — the same thing `card ranges` maps — everything downstream is
+`card.ranges`: the same boundary rules at the Flood, the same `in_range`
+contract, the same rate-bin machinery.
+
+```text
+# CARD gridded occurrences: first arrival by region
+# generated: 2026-12-09T12:00:00Z   card 0.1.0
+# source: card grid proboscidea-occs.json --config myrun.yaml
+# chronology: age_of_earth=6056.0 flood_start_date=1656.0 ...
+# parameters: lambda_c=1.0 k_c=0.0 t_c=1.0 lambda_F=... k_F=... k_PF=...
+# dataset: Proboscidea, rank species, 1657 occurrences, unit Ma
+# grid: 2.0 degree cells anchored at the equator and the prime meridian; ...
+# range policy: midpoint
+# census: 675 (taxon, cell) pairs in 334 cells; 0 are older than the calibration reaches and 0 fall inside the Flood year
+# steps: the cells are first occupied at 61 distinct instants, the largest of which fills 60 of them at once
+# region ordering, earliest cell occupied: AFR 4370.7 then ASI 4238.9 then NOA 4089.1 BP
+# caveat: the calibration is fitted to radiometric date pairs and the occurrences are mapped through it. ...
+region,cells,earliest_true_age,median_true_age,latest_true_age,out_of_range
+```
+
+That `steps` line is the one to read before plotting anything. The cells are
+first occupied at only 61 distinct instants and the largest fills 60 of them
+at once, because the occurrences behind those cells share a stratigraphic bin.
+A smooth animation over such data asserts a resolution it does not have.
 
 ## Using configs from Python
 

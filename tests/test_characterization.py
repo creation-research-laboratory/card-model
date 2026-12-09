@@ -17,6 +17,7 @@ These tests pin behavior for explicit numeric inputs only, so they were
 unaffected by both changes.
 """
 
+from collections import Counter, defaultdict
 from functools import lru_cache
 from pathlib import Path
 from statistics import median
@@ -31,6 +32,8 @@ from card import (
 )
 from card.calibrate import solve_flood_rate
 from card.chronology import Chronology
+from card.grid import (arrival_bins, cell_frames, first_arrival_by_label,
+                       intervals_for_cells, load_occurrences, map_arrivals)
 from card.ranges import (
     days_after_onset,
     load_dataset,
@@ -402,3 +405,343 @@ def test_ammonoidea_at_kpg_in_doubling_day_bins():
                                                                    abs=5e-3)
     assert years_after_flood(last_lad, MASORETIC) == pytest.approx(16.40,
                                                                    abs=5e-3)
+
+
+# ----------------------------------------------------------------------------
+# Gridded occurrences: the tables in proboscidea_migration_plan.md §2.3, §2.5
+# ----------------------------------------------------------------------------
+#
+# The same shape of pin as the fossil ranges above, one layer down: PBDB
+# occurrences with coordinates (`analysis/data/proboscidea-occs.json`, rebuilt
+# from a committed snapshot so it cannot drift) gridded into 2-degree cells
+# and reduced to one bracketed first appearance per (taxon, cell).
+#
+# Nothing here maps through a model.  These are the counts that depend only on
+# the grid and the aggregation, so that a model change cannot move them and a
+# PBDB refresh or a filter change obviously does.  §2.7's cline and §2.5's
+# distinct *instants*, which do need a calibration, are pinned beside the
+# arrival tables.
+
+OCCURRENCES = Path(__file__).resolve().parent.parent / "analysis" / "data"
+
+
+@lru_cache(maxsize=None)
+def occurrence_dataset():
+    return load_occurrences(OCCURRENCES / "proboscidea-occs.json")
+
+
+@lru_cache(maxsize=None)
+def cell_intervals(degrees=2.0, label=None):
+    return intervals_for_cells(occurrence_dataset(), degrees=degrees,
+                               label=label)
+
+
+def test_proboscidea_grid_counts():
+    """§2.3, pool B: the grid the artifact is built on."""
+    data = occurrence_dataset()
+    assert len(data.occurrences) == 2538
+    assert len(data.taxa) == 203
+    assert data.labels == ("AFR", "ASI", "EUR", "NOA", "SOA")
+    assert len(data.cells()) == 513
+    assert len(cell_intervals()) == 1082
+
+
+def test_proboscidea_cells_are_thin_and_that_is_the_first_caveat():
+    """§2.3 and §7: 194 of 513 cells rest on a single occurrence, 680 of the
+    1,082 (taxon, cell) pairs do, and 95 of 203 species never leave one cell
+    -- so half the data cannot show movement at all.  South America displaces
+    Mammuthus columbi from second place with Notiomastodon platensis, which
+    is the whole South American record in one taxon."""
+    data = occurrence_dataset()
+    per_cell = Counter(o.cell(2.0) for o in data.occurrences)
+    assert sum(1 for n in per_cell.values() if n == 1) == 194
+    assert median(sorted(per_cell.values())) == 2.0
+    assert max(per_cell.values()) == 173
+    intervals = cell_intervals()
+    assert sum(i.occurrences == 1 for i in intervals) == 680
+    cells_per_taxon = Counter(i.group for i in intervals)
+    assert sum(1 for n in cells_per_taxon.values() if n == 1) == 95
+    assert sum(1 for n in cells_per_taxon.values() if 2 <= n <= 4) == 66
+    assert sum(1 for n in cells_per_taxon.values() if n >= 5) == 42
+    assert cells_per_taxon.most_common(2) == [
+        ("Mammut americanum", 70), ("Notiomastodon platensis", 66)]
+
+
+@pytest.mark.parametrize("label, cells, pairs", [
+    ("AFR", 66, 188),
+    ("ASI", 124, 240),
+    ("EUR", 110, 330),
+    ("NOA", 144, 247),
+    ("SOA", 70, 77),
+])
+def test_proboscidea_grid_counts_per_continent(label, cells, pairs):
+    """§2.7's cell counts, which its arrival table reads."""
+    intervals = cell_intervals(label=label)
+    assert len({i.id.split("@")[1] for i in intervals}) == cells
+    assert len(intervals) == pairs
+
+
+def test_one_cell_straddles_the_asia_europe_line():
+    """Adding Europe broke the partition the three-continent dataset had: the
+    per-continent cell counts now sum to 444 over 443 distinct cells, because
+    PBDB's ASI/EUR boundary runs through the Dardanelles and one 2-degree
+    cell holds occurrences filed under both.  Worth a pin rather than a
+    tolerance: it is the only such cell, and if a refresh makes it two the
+    per-continent tables stop adding up and someone should know why."""
+    data = occurrence_dataset()
+    assert 66 + 124 + 110 + 144 + 70 == 514
+    assert len(data.cells()) == 513
+
+    shared = defaultdict(set)
+    for occurrence in data.occurrences:
+        shared[occurrence.cell(2.0)].add(occurrence.label)
+    straddling = {cell: sorted(labels) for cell, labels in shared.items()
+                  if len(labels) > 1}
+    assert len(straddling) == 1
+    (cell, labels), = straddling.items()
+    assert (cell.lat, cell.lng) == (40.0, 26.0)      # the Dardanelles
+    assert labels == ["ASI", "EUR"]
+
+
+def test_proboscidea_has_only_91_distinct_first_appearances():
+    """§2.5, the finding that constrains the deliverable most, in the one form
+    that needs no calibration: the 1,082 pairs carry 91 distinct midpoint
+    FADs, the two largest shared by 153 and 140 pairs, because those
+    occurrences share a PBDB stratigraphic bin.  A map that animated smoothly
+    would be asserting resolution this data does not have.  Each continent
+    added rows faster than instants -- Europe 330 pairs for 21 instants,
+    South America 77 for 4 -- so widening the scope made this worse, not
+    better."""
+    fads = Counter(round(i.range_for("midpoint")[0], 3)
+                   for i in cell_intervals())
+    assert len(fads) == 91
+    assert [n for _, n in fads.most_common(2)] == [153, 140]
+    assert sum(n for n in fads.values() if n >= 5) == 984
+
+
+def test_proboscidea_brackets_are_wide_in_secular_years_too():
+    """§2.6 before the compression.  Not one of the 2,538 occurrences is a
+    point -- the narrowest bracket is 11.7 kyr -- and aggregating them widens
+    rather than narrows the result, because a pair's FAD bracket spans its
+    oldest occurrence's whole bin."""
+    data = occurrence_dataset()
+    occurrence_widths = sorted(o.early - o.late for o in data.occurrences)
+    assert min(occurrence_widths) == pytest.approx(11700.0)
+    assert median(occurrence_widths) == pytest.approx(1.733e6, rel=1e-3)
+    assert max(occurrence_widths) == pytest.approx(23.0283e6, rel=1e-3)
+    widths = sorted(i.fad_early - i.fad_late for i in cell_intervals())
+    assert median(widths) == pytest.approx(2.451e6, rel=1e-4)
+    assert max(widths) == pytest.approx(20.46e6, rel=1e-4)
+
+
+def test_regridding_needs_no_refetch():
+    """§3.1: the cell size is declared intent, not baked into the data, so
+    asking the resolution question is a re-grid and not a re-fetch."""
+    assert len(cell_intervals(degrees=1.0)) == 1275
+    assert len(cell_intervals(degrees=2.0)) == 1082
+    assert len(cell_intervals(degrees=5.0)) == 787
+    assert len(cell_intervals(degrees=10.0)) == 587
+    data = occurrence_dataset()
+    assert [len(data.cells(degrees=d)) for d in (1.0, 2.0, 5.0, 10.0)] == [
+        739, 513, 262, 131]
+
+
+# ----------------------------------------------------------------------------
+# Arrivals: the tables in proboscidea_migration_plan.md §2.4, §2.5, §2.6, §2.7
+# ----------------------------------------------------------------------------
+#
+# The same occurrences, now mapped through a calibration.  These are the
+# numbers the artifact reports, so a model change must either leave them alone
+# or be re-pinned in the same commit.
+
+
+@lru_cache(maxsize=None)
+def arrivals(boundary, policy="midpoint"):
+    return map_arrivals(preset_model(boundary), MASORETIC,
+                        occurrence_dataset(), policy)
+
+
+# boundary: (layout, arrivals inside the Flood, arrivals after it)
+PROBOSCIDEA_ARRIVALS = {
+    "kpg": ("post_flood", 0, 1082),
+    "nq": ("split", 540, 542),
+}
+
+
+@pytest.mark.parametrize("boundary", PROBOSCIDEA_ARRIVALS)
+def test_the_calibration_relocates_the_record_into_or_out_of_the_flood(
+        boundary):
+    """§2.4, the plan's single most important design consequence.  At K/Pg
+    every arrival is post-Flood and the artifact is a migration map; at N/Q
+    53% of them are inside the Flood year, where "arrived in this cell" is a
+    burial event and the same map means something else."""
+    layout, in_flood, post_flood = PROBOSCIDEA_ARRIVALS[boundary]
+    rows = [a.arrival for a in arrivals(boundary)]
+    window = window_for(rows, MASORETIC)
+    assert window.layout == layout
+    assert window.in_flood == in_flood
+    assert window.post_flood == post_flood
+    assert window.out_of_range == 0
+
+
+def test_the_kpg_window_runs_from_year_28_to_year_2050():
+    """§2.4: a 2,021-year axis whose oldest arrival is 28 years after the
+    Flood's end -- and that oldest arrival is why Africa is in scope."""
+    rows = [a.arrival for a in arrivals("kpg")]
+    window = window_for(rows, MASORETIC)
+    first, last = window.post_flood_years
+    assert first == pytest.approx(28.27, abs=5e-3)
+    assert last == pytest.approx(2049.63, abs=5e-3)
+    assert last - first == pytest.approx(2021.36, abs=1e-2)
+    oldest = max(arrivals("kpg"), key=lambda a: a.true_age)
+    assert oldest.taxon == "Eritherium azzouzorum"
+    assert oldest.label == "AFR"
+    assert oldest.true_age == pytest.approx(4370.73, abs=5e-3)
+
+
+def test_the_nq_panel_needs_a_split_axis():
+    """§2.4: data on both sides of the Flood's end, which no single axis
+    serves -- days 60.5 to 365.25 inside it, then years 0 to 2,158.8."""
+    rows = [a.arrival for a in arrivals("nq")]
+    window = window_for(rows, MASORETIC)
+    assert window.flood_days[0] == pytest.approx(60.54, abs=5e-3)
+    assert window.flood_days[1] == pytest.approx(365.25, abs=5e-3)
+    assert window.post_flood_years[0] == pytest.approx(0.0, abs=5e-3)
+    assert window.post_flood_years[1] == pytest.approx(2158.83, abs=5e-3)
+
+
+@pytest.mark.parametrize("boundary", ["kpg", "nq"])
+def test_there_are_81_arrival_instants_whatever_the_calibration(boundary):
+    """§2.5.  The frame count is a property of the data, not of the model:
+    the mapping is monotone, so distinct secular values stay distinct and tied
+    ones stay tied, and K/Pg and N/Q give the same 81.  This is why the map
+    steps rather than animates."""
+    frames = cell_frames(arrivals(boundary))
+    assert len(frames) == 81
+    assert frames[-1].occupied == 513
+    assert sum(len(f.entered) for f in frames) == 513
+    ages = [f.true_age for f in frames]
+    assert ages == sorted(ages, reverse=True)
+
+
+@pytest.mark.parametrize("boundary", ["kpg", "nq"])
+def test_two_steps_light_up_a_third_of_the_map_at_once(boundary):
+    """§2.5's point, in the two forms it takes.  The 1,082 pairs carry 91
+    distinct instants and the two largest ties hold 153 and 140 of them; of
+    those 91 instants, 81 are some cell's first occupation, and the two
+    largest of *those* light up 94 and 85 of the 513 cells.  Either way the
+    structure comes from PBDB's stratigraphic binning, not from the record
+    resolving a wave front."""
+    rows = arrivals(boundary)
+    pair_instants = Counter(a.true_age for a in rows)
+    assert len(pair_instants) == 91
+    assert [n for _, n in pair_instants.most_common(3)] == [153, 140, 62]
+
+    frames = cell_frames(rows)
+    assert sorted((len(f.entered) for f in frames), reverse=True)[:3] == [
+        94, 85, 23]
+    assert sorted((f.ties for f in frames), reverse=True)[:3] == [153, 140, 62]
+
+    # The ten instants that are no cell's first occupation carry 20 pairs:
+    # a cell already occupied receiving another taxon.
+    assert len(pair_instants) - len(frames) == 10
+    assert sum(pair_instants.values()) - sum(f.ties for f in frames) == 20
+
+
+def test_a_single_arrival_is_dated_to_a_fifth_of_the_axis():
+    """§2.6: the median bracket is 251 young-earth years on a 2,021-year
+    window, so every marker has to carry it or the map overstates itself.
+    Europe narrows the median -- its record is better dated than Africa's --
+    but leaves the tail where it was."""
+    widths = sorted(a.bracket_width for a in arrivals("kpg")
+                    if a.bracket_width is not None)
+    assert len(widths) == 1082
+    assert median(widths) == pytest.approx(251.31, abs=5e-3)
+    assert widths[int(0.9 * len(widths))] == pytest.approx(1174.32, abs=5e-3)
+    assert max(widths) == pytest.approx(3723.75, abs=5e-3)
+
+
+# label: (cells, earliest BP, median BP)
+PROBOSCIDEA_CLINE = {
+    "AFR": (66, 4370.7, 3825.5),
+    "ASI": (124, 4238.9, 3761.4),
+    "EUR": (110, 4145.2, 3919.2),
+    "NOA": (144, 4089.1, 3580.1),
+    "SOA": (70, 4057.6, 3580.1),
+}
+
+
+def test_the_cline_runs_africa_asia_europe_north_then_south_america():
+    """§2.7, the artifact's headline result.  Europe and then South America
+    were added on 2026-12-08, and each slotted in where biogeography puts it:
+    Europe between Asia and North America, South America last, which is the
+    Great American Biotic Interchange.  The leading edge reaches Asia 131.8
+    years after Africa, Europe 93.7 after Asia, North America 56.1 after
+    Europe and South America 31.5 after that -- 313.1 end to end.
+
+    The *median* column is no longer monotone, and that is the point of
+    reporting the leading edge instead: Europe's median cell (3,919.2) is the
+    oldest of the four, older than Asia's (3,761.4), because Europe's
+    occupied cells are dense and uniformly well dated rather than spread
+    across the whole window."""
+    regions = first_arrival_by_label(arrivals("kpg"))
+    assert [r.label for r in regions] == ["AFR", "ASI", "EUR", "NOA", "SOA"]
+    for region in regions:
+        cells, earliest, middle = PROBOSCIDEA_CLINE[region.label]
+        assert region.cells == cells
+        assert region.earliest == pytest.approx(earliest, abs=0.05)
+        assert region.middle == pytest.approx(middle, abs=0.05)
+        assert region.out_of_range == 0
+
+    edges = [r.earliest for r in regions]
+    gaps = [edges[i] - edges[i + 1] for i in range(4)]
+    assert gaps == [pytest.approx(131.8, abs=0.1),
+                    pytest.approx(93.7, abs=0.1),
+                    pytest.approx(56.1, abs=0.1),
+                    pytest.approx(31.5, abs=0.1)]
+    assert edges[0] - edges[4] == pytest.approx(313.1, abs=0.1)
+
+    medians = [r.middle for r in regions]
+    assert medians != sorted(medians, reverse=True)
+
+
+def test_eleven_of_the_twelve_earliest_cells_are_african():
+    """§2.7.  The twelfth is Oman, which is the whole of Asia's leading edge,
+    so the Africa-to-Asia step is in its earliest instance a crossing into
+    Arabia rather than a dispersal into Asia proper."""
+    earliest = sorted(arrivals("kpg"), key=lambda a: -a.true_age)
+    by_cell = {}
+    for arrival in earliest:
+        by_cell.setdefault(arrival.cell, arrival)
+    top = list(by_cell.values())[:12]
+    assert sum(a.label == "AFR" for a in top) == 11
+    asian = [a for a in top if a.label == "ASI"]
+    assert [a.taxon for a in asian] == ["Omanitherium dhofarensis"]
+    assert asian[0].true_age == pytest.approx(4238.9, abs=0.05)
+
+
+def test_the_cline_direction_survives_the_maximum_policy():
+    """§2.7 claims the direction is robust and the magnitude is not.  The
+    policy is the other knob the plan leaves open (§8.4), so check it here
+    rather than only across the filter pools, which are not in this repo."""
+    for policy in ("midpoint", "maximum"):
+        regions = first_arrival_by_label(arrivals("kpg", policy))
+        assert [r.label for r in regions] == ["AFR", "ASI", "EUR", "NOA",
+                                              "SOA"]
+
+
+def test_the_arrival_rate_peaks_at_384_cells_a_year():
+    """§2.4's bin set in use.  The peak is one 50-year bin holding 192 pairs
+    that share a stratigraphic bin, which is §7's point about what a rate
+    curve built on tied data is measuring.  Every continent added so far
+    raises this peak without moving it -- the same 800-850 bin each time,
+    which is itself the evidence that the bin is PBDB's and not the
+    record's."""
+    bins = arrival_bins(arrivals("kpg"), MASORETIC)
+    assert sum(b.originations for b in bins) == 1082
+    peak = max(bins, key=lambda b: b.origination_rate)
+    assert peak.phase == "post_flood"
+    assert (peak.lo, peak.hi) == (800.0, 850.0)
+    assert peak.originations == 192
+    assert peak.origination_rate == pytest.approx(3.84, abs=5e-3)
+    assert sum(1 for b in bins if b.originations) == 26
