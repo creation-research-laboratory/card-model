@@ -8,8 +8,9 @@ CARD at two post-Flood contacts and two chronologies.
 It asks one question the first two could not: **does a continent-to-continent
 pattern emerge inside the Flood year itself?**
 
-Status: **plan only, nothing built.** Awaiting approval. §2 is measured, not
-estimated. §7 is the part worth arguing with before building.
+Status: **built, 2026-12-09**, as Option A of §7. Every figure in §2 survived
+the real fetch unchanged. Two things the plan did not anticipate are recorded
+in §8.
 
 ---
 
@@ -277,3 +278,34 @@ among many.
 My recommendation is **A**. It answers the question you actually asked, and a
 null result that is measured and shown is worth more than a pattern that is
 drawn and hedged.
+
+
+---
+
+## 8. What the build added, and one thing it backed out
+
+**Only the coastline slices the record reaches are shipped.** The committed
+set runs 419.2–66 Ma for the ammonoid artifact; this clade starts at 247 Ma,
+so six of the thirteen slices were never drawn and were close to half the
+payload. Shipping seven, with step indices remapped, took `data.json` from
+893 KB to 577 KB.
+
+**The signal-to-noise comparison first measured its halves on different
+populations.** A region's leading edge is the earliest of its (taxon, cell)
+*pairs*, but the bracket was taken over the 340 *cells* the map draws, so the
+page quoted 5.91 days where §2.5 and `test_characterization.py` say 5.49.
+Both are now the pairs', and a test asserts it.
+
+**Backed out: splitting the record by kind of evidence.** PBDB flags
+ichnotaxa and form taxa, and the clade's 1,635 occurrences are 1,204 body
+fossils, 214 trackways and 198 form taxa, mostly eggshell. Measured
+separately they give different orderings — tracks spread the leading edges
+over 9.4 days against the bones' 6.0 — which looked like a finding worth
+building on.
+
+It is not what this artifact is for. For a dispersal question, *any* evidence
+that a taxon was in a cell is evidence that it was in that cell; a footprint,
+an egg and a bone all say the same thing about presence. Splitting them is
+qualitative categorisation of the data, which is a different exercise. The
+field was removed and the three datasets restored to their committed bytes —
+which also kept two open pull requests free of churn.
