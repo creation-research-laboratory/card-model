@@ -279,7 +279,8 @@ def test_the_checked_in_spec_is_valid():
     specs = fp.load_spec(SPEC_FILE)
     assert "proboscidea" in specs
     assert specs["proboscidea"]["taxon_id"] == "txn:43230"
-    assert specs["proboscidea"]["continents"] == ["AFR", "ASI", "EUR", "NOA"]
+    assert specs["proboscidea"]["continents"] == [
+        "AFR", "ASI", "EUR", "NOA", "SOA"]
 
 
 # ------------------------------------------------------- render and modes
@@ -414,17 +415,17 @@ def test_bundled_dataset_pins_the_plans_funnel():
     assert doc["source"]["license"] == "Creative Commons CC0"
     assert doc["source"]["taxon_id"] == "txn:43230"
     assert doc["source"]["class"] == "Mammalia"
-    assert doc["filtering"]["records"] == 3969
-    assert doc["filtering"]["kept"] == 2366
+    assert doc["filtering"]["records"] == 4370
+    assert doc["filtering"]["kept"] == 2538
     assert doc["filtering"]["dropped"] == {
-        "accepted name not at species rank": 1344,
-        "coordinate basis based on political unit": 258,
+        "accepted name not at species rank": 1570,
+        "coordinate basis based on political unit": 261,
         "coordinates outside their continent": 1,
     }
-    assert doc["summary"]["taxa"] == 202
+    assert doc["summary"]["taxa"] == 203
     assert doc["summary"]["by_continent"] == {
-        "AFR": 671, "ASI": 349, "EUR": 709, "NOA": 637}
-    assert len(doc["occurrences"]) == 2366
+        "AFR": 671, "ASI": 349, "EUR": 709, "NOA": 637, "SOA": 172}
+    assert len(doc["occurrences"]) == 2538
 
 
 def test_bundled_dataset_pins_the_african_deep_end():
@@ -439,23 +440,25 @@ def test_bundled_dataset_pins_the_african_deep_end():
 
 
 def test_bundled_dataset_pins_the_multi_continent_species():
-    """Section 2.8, rewritten when Europe was added on 2026-12-08.
+    """Section 2.8, rewritten as the scope widened on 2026-12-08.
 
     Over the three-continent dataset this was the artifact's weakest point:
     eight species on two continents, **none on three**, so the aggregate
     Africa-to-America ordering had no taxon-level corroboration at all.
-    Europe is the missing connective tissue. Twenty-two species now span two
-    or more continents and **six span three**, including the one species that
-    genuinely links Asia to North America -- *Mammuthus primigenius*, the
-    woolly mammoth -- and five Old World taxa present in Africa, Asia and
-    Europe together.
 
-    Twelve of the twenty-two are Asia-Europe pairs, which is the shape to
-    expect: Europe and Asia share a land border, and PBDB's line between them
-    runs down the Urals."""
+    Europe supplied the Old World connective tissue, and South America the
+    New World one.  Both long steps the aggregate ordering implies are now
+    carried by named taxa: *Mammuthus primigenius* occurs in Asia, Europe
+    and North America, and three gomphothere species occur in both Americas
+    -- the Great American Biotic Interchange, which is the one continental
+    crossing proboscideans are known to have made late and once.
+
+    The caveat does not disappear.  Twelve of the twenty-five are merely
+    Asia-Europe pairs across a shared land border, which is the cheapest
+    kind of two-continent species there is."""
     doc = json.loads((DATA / "proboscidea-occs.json").read_text())
     spanning = doc["review"]["taxa_on_two_or_more_continents"]
-    assert len(spanning) == 22
+    assert len(spanning) == 25
     assert "Mammuthus primigenius" in spanning
 
     by_taxon = {}
@@ -465,6 +468,7 @@ def test_bundled_dataset_pins_the_multi_continent_species():
     assert spans == Counter({
         ("ASI", "EUR"): 12,
         ("AFR", "ASI", "EUR"): 5,
+        ("NOA", "SOA"): 3,
         ("AFR", "EUR"): 2,
         ("ASI", "EUR", "NOA"): 1,
         ("AFR", "ASI"): 1,
@@ -474,6 +478,11 @@ def test_bundled_dataset_pins_the_multi_continent_species():
                 if len(continents) >= 3]
     assert len(on_three) == 6
     assert sorted(by_taxon["Mammuthus primigenius"]) == ["ASI", "EUR", "NOA"]
+
+    across_panama = sorted(taxon for taxon, continents in by_taxon.items()
+                           if continents == {"NOA", "SOA"})
+    assert across_panama == ["Cuvieronius hyodon", "Cuvieronius tropicus",
+                             "Mastotherium hyodon"]
 
 
 def test_bundled_dataset_names_the_one_bad_coordinate():
@@ -490,20 +499,22 @@ def test_bundled_dataset_shows_nothing_coarser_than_a_degree():
     removes nothing, because PBDB's coarsest precision is whole degrees."""
     doc = json.loads((DATA / "proboscidea-occs.json").read_text())
     assert set(doc["summary"]["precision"]) <= set("12345678DMS") | {fp.UNKNOWN}
-    assert doc["summary"]["precision"]["D"] == 35
+    assert doc["summary"]["precision"]["D"] == 36
 
 
 def test_bundled_dataset_keeps_africas_unknown_basis_rows():
     """Section 2.2: dropping unknown-basis rows would cut Africa from 671
     occurrences to 138, which is why basis_excluded is ['P'] alone.
 
-    Africa remains the continent the choice decides: 533 of its 671 rows
-    state no basis, against 53 of Europe's 709.  Adding Europe did not
-    dilute the problem, it sharpened the contrast."""
+    Africa remains the continent the choice decides: 533 of its 679
+    species-rank rows state no basis, against 53 of Europe's 716 and 16 of
+    South America's.  Widening the scope did not dilute the problem, it
+    sharpened the contrast."""
     doc = json.loads((DATA / "proboscidea-occs.json").read_text())
     assert doc["filtering"]["basis_excluded"] == ["P"]
-    assert doc["review"]["unknown_basis"] == 653
+    assert doc["review"]["unknown_basis"] == 669
     unknown = Counter(row["continent"] for row in doc["occurrences"]
                       if row["basis"] == fp.UNKNOWN)
     assert unknown["AFR"] == 533
     assert unknown["EUR"] == 53
+    assert unknown["SOA"] == 16

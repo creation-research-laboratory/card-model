@@ -13,7 +13,9 @@
     "something this tool derives from a country code. Note that NOA includes",
     "Central America, ASI includes the Arabian peninsula, and EUR includes",
     "European Russia -- so the ASI/EUR line runs down the Urals, not around",
-    "the Mediterranean.",
+    "the Mediterranean. The NOA/SOA line is the Panama isthmus, which is the",
+    "one continental boundary proboscideans are known to have crossed late",
+    "and once: the Great American Biotic Interchange.",
     "",
     "`basis_excluded` lists PBDB latlng_basis codes to drop. 'P' is",
     "'based on political unit' -- a coordinate derived from a province, whose",
@@ -32,7 +34,7 @@
       "taxon_name": "Proboscidea",
       "class": "Mammalia",
       "rank": "species",
-      "continents": ["AFR", "ASI", "EUR", "NOA"],
+      "continents": ["AFR", "ASI", "EUR", "NOA", "SOA"],
       "basis_excluded": ["P"],
       "cell_degrees": 2
     }

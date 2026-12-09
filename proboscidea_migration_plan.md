@@ -1,11 +1,11 @@
 # Proboscidean migration in young-earth time — implementation plan
 
-A static artifact: Proboscidea occurrences from Africa, Asia, Europe and North America
+A static artifact: every Proboscidea occurrence in PBDB that carries a continent
 gridded into 2° cells, each cell's first appearance of each species mapped
 through a CARD calibration, and the result drawn as a map that advances through
 young-earth time. Built for the K/Pg and N/Q post-Flood contacts.
 
-Status: **all six phases built**, then **Europe added** (§2.9) on `feat/proboscidea-migration` (§6). Open questions
+Status: **all six phases built**, then **Europe and South America added** (§2.9, §2.10) on `feat/proboscidea-migration` (§6). Open questions
 1 and 3–5 resolved by the author 2026-12-08; see §8. Written 2026-12-08 against
 `feat/fossil-ranges` at 5869e02, `card` 0.1.0. Every number marked *(measured)*
 was computed in this repo today against a live PaleobioDB pull of
@@ -94,15 +94,18 @@ All counts: `occs/list.json?base_id=txn:43230&show=coords,loc,paleoloc,class,cla
 >
 > §2.1–§2.8 below were measured over **three** continents (`AFR`, `ASI`,
 > `NOA`). Europe (`EUR`) was added after the artifact was built, on the
-> user's instruction to "complete the picture". **Every figure in §2.1–§2.8
-> is the three-continent measurement and is superseded**; §2.9 carries the
-> four-continent re-measurement, and the tests, the page and
-> `docs/proboscidea-migration.md` are all on the new numbers. The old
+> user's instruction to "complete the picture", and South America (`SOA`)
+> immediately after. **Every figure in §2.1–§2.8 is the three-continent
+> measurement and is superseded**; §2.9 carries the four-continent
+> re-measurement and §2.10 the five-continent one, which is what the tests,
+> the page and `docs/proboscidea-migration.md` are pinned to. The old
 > measurements are kept rather than overwritten because the comparison is
-> itself a finding: §2.8's conclusion reverses.
+> itself a finding: §2.8's conclusion reverses, and each continent added
+> landed where biogeography says it should.
 >
-> The four continents in scope total **3,969** occurrences, of which
-> **2,366** survive the filter.
+> Scope is now every PBDB continent holding proboscideans — **4,370**
+> occurrences, of which **2,538** survive the filter. The only records
+> excluded for geography are five that carry no continent code.
 
 ### 2.1 Africa is a third of the record and all of its deep end *(measured)*
 
@@ -466,6 +469,81 @@ the map draws — the median is 305.
 **What is still missing.** South America (`SOA`, 401 occurrences), which
 gomphotheres reached. Adding it would test the one direction this dataset
 cannot speak to, and it is the obvious next question.
+
+---
+
+### 2.10 South America, and the interchange *(measured 2026-12-08)*
+
+PBDB's `SOA` holds **401** Proboscidea occurrences, of which **172** survive
+the filter — the smallest contributor, and the one species-poorest: it adds
+**one** species to the dataset (202 → 203), because the South American record
+is a handful of gomphothere taxa, and *Notiomastodon platensis* alone occupies
+66 cells.
+
+**The funnel, five continents.** 4,370 records; 1,570 dropped for rank, 261
+for a political-unit basis, 1 for coordinates outside its continent;
+**2,538 kept, 203 species**, AFR 671 / ASI 349 / EUR 709 / NOA 637 / SOA 172.
+Scope is now every PBDB continent holding proboscideans, so a blank region on
+the map is a real absence rather than an artefact of the fetch — which is what
+makes the empty Bering strip worth remarking on at all.
+
+**The grid.** 513 occupied 2° cells (SOA 70), **1,082** pairs, 194 cells on a
+single occurrence, 95 of 203 species in one cell. Re-gridding: 1,275 / 1,082 /
+787 / 587 pairs at 1°/2°/5°/10°. The Dardanelles cell is still the only one
+holding two continents, so the per-continent counts sum to 514 over 513.
+
+**The cline extends, and South America is last.**
+
+| | cells | earliest cell occupied | median cell occupied |
+| --- | --- | --- | --- |
+| **AFR** | 66 | **4,370.7 BP** | 3,825.5 BP |
+| **ASI** | 124 | **4,238.9 BP** | 3,761.4 BP |
+| **EUR** | 110 | **4,145.2 BP** | 3,919.2 BP |
+| **NOA** | 144 | **4,089.1 BP** | 3,580.1 BP |
+| **SOA** | 70 | **4,057.6 BP** | 3,580.1 BP |
+
+Gaps of 131.8, 93.7, 56.1 and **31.5** years — **313.1 end to end**, up from
+281.6, because South America is now the young end. The direction survives the
+`maximum` policy.
+
+**This is the closest thing the exercise has to an out-of-sample check.** The
+three-continent cline was measured first and the artifact built on it; Europe
+and South America were added afterwards, and **each landed where biogeography
+independently says it should** — Europe between Asia and North America, South
+America last, which is the Great American Biotic Interchange. Neither was
+positioned by anything in the model. That is weak evidence (the ordering is
+largely a restatement of PBDB's stratigraphic ages, which already encode it)
+but it is not nothing, and it is more than the three-continent version had.
+
+**Both long crossings now have taxa.** 25 species span two or more
+continents, six span three:
+
+| span | species |
+| --- | --- |
+| ASI + EUR | 12 |
+| AFR + ASI + EUR | 5 |
+| **NOA + SOA** | **3** — *Cuvieronius hyodon*, *C. tropicus*, *Mastotherium hyodon* |
+| AFR + EUR | 2 |
+| **ASI + EUR + NOA** | **1** — *Mammuthus primigenius* |
+| AFR + ASI | 1 |
+| ASI + NOA | 1 |
+
+So the Beringian step and the Panamanian step are each carried by named taxa,
+where the three-continent dataset had neither. The caveat that remains is that
+12 of the 25 are Asia–Europe pairs across a shared land border, which is the
+cheapest kind of two-continent species there is.
+
+**Everything else moved the way adding data moves things.** 91 distinct pair
+instants and **81** frames (the two largest filling 94 and 85 cells); peak
+arrival rate 3.84 cells/year, still in post-Flood years 800–850, which is
+itself evidence the bin is PBDB's and not the record's; brackets unchanged
+(251.3 median per pair, 377.2 per cell); N/Q still collapses the ordering to
+0.1 years, now with 540 of 1,082 arrivals and 222 of 513 cells inside the
+Flood year.
+
+**The map frame had to grow.** South America reaches shifted longitude 322 and
+latitude −42, past the old east edge of 305 and sitting exactly on the old
+south edge; `VIEW` is now −25…332 by −48…80.
 
 ---
 
