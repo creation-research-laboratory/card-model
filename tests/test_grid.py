@@ -21,9 +21,11 @@ import pytest
 
 from card.chronology import Chronology
 from card.calibrate import solve_flood_rate
-from card.grid import (DEFAULT_CELL_DEGREES, SCHEMA, Cell, Occurrence,
-                       OccurrenceDataset, cell_for, intervals_for_cells,
-                       load_occurrences, parse_occurrences)
+from card.grid import (ARRIVAL_BINS, DEFAULT_CELL_DEGREES, SCHEMA, Cell,
+                       Occurrence, OccurrenceDataset, arrival_bins, cell_for,
+                       cell_frames, first_arrival_by_label,
+                       intervals_for_cells, load_occurrences, map_arrivals,
+                       parse_occurrences)
 from card.ranges import Interval, map_intervals, rate_bins, window_for
 
 
@@ -515,3 +517,265 @@ def test_an_occurrence_older_than_the_calibration_is_reported_not_dropped():
     assert len(mapped) == 1
     assert mapped[0].in_range is False
     assert mapped[0].fad_true_age is None
+
+
+# ------------------------------------------------- arrivals, frames, regions
+
+@pytest.fixture(scope="module")
+def kpg():
+    """The default calibration: 541 Ma at the Flood's onset, 66 Ma at its end,
+    12 ka at the end of the Ice Age, Masoretic."""
+    chronology = Chronology()
+    model = solve_flood_rate(
+        pre_flood_secular_age=541e6, post_flood_secular_age=66e6,
+        ice_age_secular_age=12000.0, chronology=chronology).model
+    return model, chronology
+
+
+def three_regions():
+    """Two African cells, one Asian, one North American, in that order of
+    first appearance, with one taxon reaching two of them."""
+    return dataset(
+        occ("o1", taxon="Aa one", lat=32.5, lng=-7.5, early=59.24,
+            late=56.0, label="AFR"),
+        occ("o2", taxon="Aa one", lat=25.5, lng=29.5, early=30.0,
+            late=25.0, label="AFR"),
+        occ("o3", taxon="Aa one", lat=16.5, lng=54.5, early=20.0,
+            late=15.0, label="ASI"),
+        occ("o4", taxon="Bb two", lat=40.5, lng=-100.5, early=2.58,
+            late=0.0117, label="NOA"),
+        unit="yr",
+    )
+
+
+def million(data):
+    """The fixture above is written in Ma for legibility; scale it to years."""
+    return OccurrenceDataset(
+        label=data.label, cell_degrees=data.cell_degrees, unit="Ma",
+        occurrences=tuple(
+            Occurrence(id=o.id, taxon=o.taxon, lat=o.lat, lng=o.lng,
+                       early=o.early * 1e6, late=o.late * 1e6,
+                       taxon_id=o.taxon_id, label=o.label)
+            for o in data.occurrences))
+
+
+def test_map_arrivals_zips_the_mapping_back_onto_cells(kpg):
+    model, chronology = kpg
+    arrivals = map_arrivals(model, chronology, million(three_regions()))
+    assert len(arrivals) == 4
+    assert {a.label for a in arrivals} == {"AFR", "ASI", "NOA"}
+    assert all(a.in_range for a in arrivals)
+    assert all(a.true_age is not None for a in arrivals)
+    assert {a.cell for a in arrivals} == set(
+        million(three_regions()).cells())
+
+
+def test_an_arrival_carries_its_bracket_width(kpg):
+    model, chronology = kpg
+    arrivals = map_arrivals(model, chronology, million(three_regions()))
+    widths = [a.bracket_width for a in arrivals]
+    assert all(w is not None and w > 0 for w in widths)
+    oldest = max(arrivals, key=lambda a: a.true_age)
+    assert oldest.bracket_width == pytest.approx(
+        abs(oldest.bracket[0] - oldest.bracket[1]))
+
+
+def test_an_arrival_past_the_calibration_has_no_bracket_width(kpg):
+    model, chronology = kpg
+    data = parse_occurrences(doc(occurrences=[
+        {"id": "o1", "taxon": "Aa one", "lat": 0.5, "lng": 20.5,
+         "early": 4.0e3, "late": 3.9e3}]))
+    arrival = map_arrivals(model, chronology, data)[0]
+    assert arrival.in_range is False
+    assert arrival.true_age is None
+    assert arrival.bracket_width is None
+
+
+def test_map_arrivals_passes_the_policy_through(kpg):
+    """A pair with two separated occurrences distinguishes all three."""
+    model, chronology = kpg
+    data = million(dataset(
+        occ("o1", taxon="Aa one", lat=32.5, lng=-7.5, early=59.24, late=56.0),
+        occ("o2", taxon="Aa one", lat=32.5, lng=-7.5, early=30.0, late=25.0),
+        unit="yr"))
+    ages = {policy: map_arrivals(model, chronology, data,
+                                 policy=policy)[0].true_age
+            for policy in ("midpoint", "maximum", "minimum")}
+    assert ages["maximum"] > ages["midpoint"] > ages["minimum"]
+
+
+def test_under_the_minimum_policy_a_single_occurrence_cell_is_a_point(kpg):
+    """Not a quirk of the fixture: a lone occurrence's FAD and LAD brackets
+    are the same bin, so they overlap, and `card.ranges` resolves an inverted
+    minimum range to the middle of the overlap. 458 of the 675 real pairs rest
+    on one occurrence, so under `minimum` most of the map is points."""
+    model, chronology = kpg
+    data = million(dataset(
+        occ("o1", taxon="Aa one", lat=32.5, lng=-7.5, early=59.24, late=56.0),
+        unit="yr"))
+    ages = {policy: map_arrivals(model, chronology, data,
+                                 policy=policy)[0].true_age
+            for policy in ("midpoint", "maximum", "minimum")}
+    assert ages["minimum"] == ages["midpoint"] < ages["maximum"]
+    arrival = map_arrivals(model, chronology, data, policy="minimum")[0]
+    assert arrival.arrival.duration_true == pytest.approx(0.0, abs=1e-9)
+
+
+def test_map_arrivals_honours_the_label_filter(kpg):
+    model, chronology = kpg
+    arrivals = map_arrivals(model, chronology, million(three_regions()),
+                            label="AFR")
+    assert len(arrivals) == 2
+    assert {a.label for a in arrivals} == {"AFR"}
+
+
+def test_a_cell_whose_occurrences_disagree_on_a_region_has_no_label(kpg):
+    """Rather than silently picking one. Real continent boundaries do not
+    follow a 2-degree grid."""
+    model, chronology = kpg
+    data = million(dataset(
+        occ("o1", taxon="Aa one", lat=0.5, lng=20.5, label="AFR"),
+        occ("o2", taxon="Aa one", lat=1.5, lng=21.5, label="ASI"),
+        unit="yr"))
+    arrival = map_arrivals(model, chronology, data)[0]
+    assert arrival.label is None
+
+
+def test_frames_are_the_distinct_instants_oldest_first(kpg):
+    model, chronology = kpg
+    frames = cell_frames(map_arrivals(model, chronology,
+                                      million(three_regions())))
+    assert len(frames) == 4
+    ages = [f.true_age for f in frames]
+    assert ages == sorted(ages, reverse=True)
+    assert [f.occupied for f in frames] == [1, 2, 3, 4]
+    assert [f.labels for f in frames] == [("AFR",), ("AFR",), ("ASI",),
+                                          ("NOA",)]
+
+
+def test_a_frame_counts_the_pairs_tied_at_its_instant(kpg):
+    """Which is the number the page must show instead of hiding it inside
+    motion: in the real dataset two frames carry 106 and 102 pairs."""
+    model, chronology = kpg
+    data = million(dataset(
+        occ("o1", taxon="Aa one", lat=0.5, lng=20.5, early=10.0, late=5.0),
+        occ("o2", taxon="Bb two", lat=40.5, lng=-100.5, early=10.0, late=5.0),
+        occ("o3", taxon="Cc three", lat=60.5, lng=60.5, early=3.0, late=1.0),
+        unit="yr"))
+    frames = cell_frames(map_arrivals(model, chronology, data))
+    assert [f.ties for f in frames] == [2, 1]
+    assert [len(f.entered) for f in frames] == [2, 1]
+
+
+def test_a_cell_enters_at_its_earliest_taxon(kpg):
+    """The map shows when the clade reaches a place, not each species."""
+    model, chronology = kpg
+    data = million(dataset(
+        occ("o1", taxon="Aa one", lat=0.5, lng=20.5, early=10.0, late=5.0),
+        occ("o2", taxon="Bb two", lat=0.5, lng=20.5, early=30.0, late=25.0),
+        unit="yr"))
+    frames = cell_frames(map_arrivals(model, chronology, data))
+    assert len(frames) == 1
+    assert frames[0].ties == 1
+    assert frames[0].occupied == 1
+
+
+def test_frames_carry_the_secular_age_they_came_from(kpg):
+    """So a step can say which stratigraphic bin produced it."""
+    model, chronology = kpg
+    frames = cell_frames(map_arrivals(model, chronology,
+                                      million(three_regions())))
+    assert frames[0].secular_age == pytest.approx((59.24 + 56.0) / 2 * 1e6)
+
+
+def test_an_out_of_range_arrival_enters_no_frame(kpg):
+    model, chronology = kpg
+    data = parse_occurrences(doc(occurrences=[
+        {"id": "o1", "taxon": "Aa one", "lat": 0.5, "lng": 20.5,
+         "early": 4.0e3, "late": 3.9e3},
+        {"id": "o2", "taxon": "Bb two", "lat": 40.5, "lng": -100.5,
+         "early": 20.0, "late": 15.0}]))
+    frames = cell_frames(map_arrivals(model, chronology, data))
+    assert len(frames) == 1
+    assert frames[0].occupied == 1
+
+
+def test_arrival_bins_are_finer_than_the_default_range_bins(kpg):
+    """`card.ranges.POST_FLOOD_BINS` puts the whole proboscidean record in
+    four bins; 50-year bins are what the artifact needs."""
+    assert len(ARRIVAL_BINS) == 43
+    assert ARRIVAL_BINS[0] == (0.0, 50.0)
+    assert ARRIVAL_BINS[-1] == (2100.0, None)
+    assert all(hi - lo == 50.0 for lo, hi in ARRIVAL_BINS[:-1])
+    model, chronology = kpg
+    bins = arrival_bins(map_arrivals(model, chronology,
+                                     million(three_regions())), chronology)
+    assert sum(b.originations for b in bins) == 4
+    assert all(b.phase in ("flood", "post_flood") for b in bins)
+
+
+def test_arrival_bins_are_anchored_to_the_flood_not_the_data(kpg):
+    """So curves drawn under different calibrations can be laid side by side.
+    Adding a late arrival must not move an earlier bin's edges."""
+    model, chronology = kpg
+    data = million(three_regions())
+    before = arrival_bins(map_arrivals(model, chronology, data), chronology)
+    more = million(OccurrenceDataset(
+        label="x", cell_degrees=2.0, unit="yr",
+        occurrences=data.occurrences + (
+            Occurrence(id="o9", taxon="Zz nine", lat=-30.5, lng=25.5,
+                       early=0.5, late=0.1, label="AFR"),)))
+    after = arrival_bins(map_arrivals(model, chronology, more), chronology)
+    assert [(b.phase, b.lo, b.hi) for b in before] == [
+        (b.phase, b.lo, b.hi) for b in after]
+
+
+def test_first_arrival_by_label_orders_regions_by_leading_edge(kpg):
+    model, chronology = kpg
+    regions = first_arrival_by_label(
+        map_arrivals(model, chronology, million(three_regions())))
+    assert [r.label for r in regions] == ["AFR", "ASI", "NOA"]
+    assert [r.cells for r in regions] == [2, 1, 1]
+    ages = [r.earliest for r in regions]
+    assert ages == sorted(ages, reverse=True)
+    assert all(r.earliest >= r.middle >= r.latest for r in regions)
+
+
+def test_a_region_counts_each_cell_once_at_its_earliest_arrival(kpg):
+    model, chronology = kpg
+    data = million(dataset(
+        occ("o1", taxon="Aa one", lat=0.5, lng=20.5, early=10.0, late=5.0,
+            label="AFR"),
+        occ("o2", taxon="Bb two", lat=0.5, lng=20.5, early=30.0, late=25.0,
+            label="AFR"),
+        unit="yr"))
+    regions = first_arrival_by_label(map_arrivals(model, chronology, data))
+    assert len(regions) == 1
+    assert regions[0].cells == 1
+    assert regions[0].earliest == regions[0].middle == regions[0].latest
+
+
+def test_out_of_range_arrivals_are_reported_per_region(kpg):
+    model, chronology = kpg
+    data = parse_occurrences(doc(occurrences=[
+        {"id": "o1", "taxon": "Aa one", "lat": 0.5, "lng": 20.5,
+         "early": 4.0e3, "late": 3.9e3, "continent": "AFR"},
+        {"id": "o2", "taxon": "Bb two", "lat": 40.5, "lng": -100.5,
+         "early": 20.0, "late": 15.0, "continent": "NOA"}]))
+    regions = {r.label: r for r in
+               first_arrival_by_label(map_arrivals(model, chronology, data))}
+    assert regions["AFR"].out_of_range == 1
+    assert regions["AFR"].cells == 0
+    assert regions["AFR"].earliest is None
+    assert regions["NOA"].out_of_range == 0
+    # A region with nothing in range sorts last rather than first.
+    assert [r.label for r in
+            first_arrival_by_label(map_arrivals(model, chronology, data))
+            ] == ["NOA", "AFR"]
+
+
+def test_grouping_by_region_needs_a_region(kpg):
+    model, chronology = kpg
+    data = million(dataset(occ("o1"), unit="yr"))
+    with pytest.raises(ValueError, match="no arrival carries a region label"):
+        first_arrival_by_label(map_arrivals(model, chronology, data))
