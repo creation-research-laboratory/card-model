@@ -5,7 +5,7 @@ gridded into 2° cells, each cell's first appearance of each species mapped
 through a CARD calibration, and the result drawn as a map that advances through
 young-earth time. Built for the K/Pg and N/Q post-Flood contacts.
 
-Status: **phase A built** on `feat/proboscidea-migration` (§6). Open questions
+Status: **phases A-B built** on `feat/proboscidea-migration` (§6). Open questions
 1 and 3–5 resolved by the author 2026-12-08; see §8. Written 2026-12-08 against
 `feat/fossil-ranges` at 5869e02, `card` 0.1.0. Every number marked *(measured)*
 was computed in this repo today against a live PaleobioDB pull of
@@ -565,6 +565,31 @@ Error contract exactly as `models.py` and `ranges.py`: invalid input raises
 New entry in `_EXPORTS` per name, no eager import; `card.grid` added to the
 no-numpy/no-scipy guard.
 
+**As built (phase B).** `cell_for`, `Cell`, `Occurrence`,
+`OccurrenceDataset`, `parse_occurrences`, `load_occurrences` and
+`intervals_for_cells` landed; `map_arrivals`, `cell_frames`, `arrival_bins`
+and `first_arrival_by_label` are phase C. Four additions and one correction:
+
+- **Longitude 180 folds onto −180.** They are the same meridian, so they must
+  be the same cell; without the fold a point at exactly 180 fell in a cell of
+  its own. PBDB holds proboscidean points at exactly 161.0 and 0.0 degrees, so
+  round coordinates are the common case and not an edge one.
+- **Latitude 90 is clamped into the northernmost row**, there being no cell
+  above the pole. Latitude −90 needs no such rule and does not get one: under
+  a grid anchored at 0 it already starts a legitimate cell.
+- **`Cell.width_km`** is in the package rather than the page, so §5.3's
+  equal-angle caveat is a computed number: 222 km on the equator, 58 km at
+  74–76°. The plan said 61 km, which is the width *at* latitude 74 rather than
+  across the cell that starts there; the cell is the thing being counted.
+- **An arrival is never extant.** `card.ranges` clamps an extant taxon's LAD
+  to the present, which is right for a taxon's range and wrong for a cell: it
+  would run every living species' bar to 0 in every cell it was ever found in.
+  `intervals_for_cells` therefore sets `extant=False` on every pair.
+- **`continent` is accepted as a spelling of `label`.** The generic format
+  names the region tag `label`; the fetch tool writes `continent`, which is
+  the same thing for its datasets. One documented alias, rather than
+  duplicating the value in the file or giving the data file a vaguer name.
+
 ### 4.1 `card grid` CLI command
 
 `card grid <occurrences.json> --config run.yaml [--policy ...] [--degrees 2]
@@ -684,9 +709,9 @@ it at build time. No cartopy, no geopandas, no tiles, no runtime projection
 code — the whole transform is `x = (lng' + 18) * k`, `y = (74 - lat) * k`, over
 a 316° × 110° field (lat −36 … 74).
 
-Two honesty notes the page must carry. A 2° cell is **222 km wide at the
-equator and 61 km at lat 74**, so cell counts are not comparable across
-latitude — and Africa makes that worse, because the equatorial African cells
+Two honesty notes the page must carry. A 2° cell is **222 km wide on the
+equator and 58 km in the row at 74–76°** (`Cell.width_km`), so cell counts are
+not comparable across latitude — and Africa makes that worse, because the equatorial African cells
 are the widest on the map and the Siberian ones the narrowest. And nothing here
 is a paleogeographic reconstruction: PBDB does supply rotated paleocoordinates
 (`pla`/`pln`, 3,219 of 4,375 records) and they are deliberately **not** used
@@ -710,9 +735,13 @@ Each phase is a commit that leaves the suite green.
   the spec file, the committed snapshot and `proboscidea-occs.json`,
   `tests/test_fetch_pbdb_occurrences.py`. Pins the §2.2 funnel and the
   coordinates-outside-country check. No package change yet.
-- **B — `card.grid`.** The module, `_EXPORTS`, the no-numpy guard,
-  `tests/test_grid.py`, and the §2.3 / §2.5 characterization pins. Deterministic
-  and offline.
+- **B — `card.grid`.** *Built.* The module, `_EXPORTS`, the no-numpy guard
+  (which now parses, grids, aggregates and maps with both wheels blocked),
+  `tests/test_grid.py` (93 tests), and the §2.3 / §2.5 characterization pins:
+  1,657 occurrences, 178 species, 334 cells, 675 pairs, 138 single-occurrence
+  cells, 85 species in one cell, AFR 66 / ASI 124 / NOA 144 cells, and the 66
+  distinct midpoint FADs with their 106- and 102-pair ties. The distinct
+  *instants* of §2.5 need a calibration and are pinned in phase C.
 - **C — mapping and the numbers.** `map_arrivals`, `cell_frames`,
   `arrival_bins`, `first_arrival_by_label`, and the §2.4 / §2.7
   characterization pins for both calibrations. This is the phase that either

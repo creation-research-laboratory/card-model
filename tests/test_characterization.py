@@ -17,6 +17,7 @@ These tests pin behavior for explicit numeric inputs only, so they were
 unaffected by both changes.
 """
 
+from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 from statistics import median
@@ -31,6 +32,7 @@ from card import (
 )
 from card.calibrate import solve_flood_rate
 from card.chronology import Chronology
+from card.grid import intervals_for_cells, load_occurrences
 from card.ranges import (
     days_after_onset,
     load_dataset,
@@ -402,3 +404,119 @@ def test_ammonoidea_at_kpg_in_doubling_day_bins():
                                                                    abs=5e-3)
     assert years_after_flood(last_lad, MASORETIC) == pytest.approx(16.40,
                                                                    abs=5e-3)
+
+
+# ----------------------------------------------------------------------------
+# Gridded occurrences: the tables in proboscidea_migration_plan.md §2.3, §2.5
+# ----------------------------------------------------------------------------
+#
+# The same shape of pin as the fossil ranges above, one layer down: PBDB
+# occurrences with coordinates (`analysis/data/proboscidea-occs.json`, rebuilt
+# from a committed snapshot so it cannot drift) gridded into 2-degree cells
+# and reduced to one bracketed first appearance per (taxon, cell).
+#
+# Nothing here maps through a model.  These are the counts that depend only on
+# the grid and the aggregation, so that a model change cannot move them and a
+# PBDB refresh or a filter change obviously does.  §2.7's cline and §2.5's
+# distinct *instants*, which do need a calibration, are pinned beside the
+# arrival tables.
+
+OCCURRENCES = Path(__file__).resolve().parent.parent / "analysis" / "data"
+
+
+@lru_cache(maxsize=None)
+def occurrence_dataset():
+    return load_occurrences(OCCURRENCES / "proboscidea-occs.json")
+
+
+@lru_cache(maxsize=None)
+def cell_intervals(degrees=2.0, label=None):
+    return intervals_for_cells(occurrence_dataset(), degrees=degrees,
+                               label=label)
+
+
+def test_proboscidea_grid_counts():
+    """§2.3, pool B: the grid the artifact is built on."""
+    data = occurrence_dataset()
+    assert len(data.occurrences) == 1657
+    assert len(data.taxa) == 178
+    assert data.labels == ("AFR", "ASI", "NOA")
+    assert len(data.cells()) == 334
+    assert len(cell_intervals()) == 675
+
+
+def test_proboscidea_cells_are_thin_and_that_is_the_first_caveat():
+    """§2.3 and §7: 138 of 334 cells rest on a single occurrence, 458 of the
+    675 (taxon, cell) pairs do, and 85 of 178 species never leave one cell --
+    so half the data cannot show movement at all, and the widest-ranging
+    species are the two late-Pleistocene North American ones."""
+    data = occurrence_dataset()
+    per_cell = Counter(o.cell(2.0) for o in data.occurrences)
+    assert sum(1 for n in per_cell.values() if n == 1) == 138
+    assert median(sorted(per_cell.values())) == 2.0
+    assert max(per_cell.values()) == 173
+    intervals = cell_intervals()
+    assert sum(i.occurrences == 1 for i in intervals) == 458
+    cells_per_taxon = Counter(i.group for i in intervals)
+    assert sum(1 for n in cells_per_taxon.values() if n == 1) == 85
+    assert sum(1 for n in cells_per_taxon.values() if 2 <= n <= 4) == 62
+    assert sum(1 for n in cells_per_taxon.values() if n >= 5) == 31
+    assert cells_per_taxon.most_common(2) == [
+        ("Mammut americanum", 70), ("Mammuthus columbi", 66)]
+
+
+@pytest.mark.parametrize("label, cells, pairs", [
+    ("AFR", 66, 188),
+    ("ASI", 124, 240),
+    ("NOA", 144, 247),
+])
+def test_proboscidea_grid_counts_per_continent(label, cells, pairs):
+    """§2.7's cell counts, which its arrival table reads. They partition the
+    334 cells exactly: no cell holds occurrences from two continents."""
+    intervals = cell_intervals(label=label)
+    assert len({i.id.split("@")[1] for i in intervals}) == cells
+    assert len(intervals) == pairs
+
+
+def test_the_continents_partition_the_cells():
+    assert 66 + 124 + 144 == len(occurrence_dataset().cells())
+
+
+def test_proboscidea_has_only_66_distinct_first_appearances():
+    """§2.5, the finding that constrains the deliverable most, in the one form
+    that needs no calibration: the 675 pairs carry 66 distinct midpoint FADs,
+    the two largest shared by 106 and 102 pairs, because those occurrences
+    share a PBDB stratigraphic bin.  A map that animated smoothly would be
+    asserting resolution this data does not have."""
+    fads = Counter(round(i.range_for("midpoint")[0], 3)
+                   for i in cell_intervals())
+    assert len(fads) == 66
+    assert [n for _, n in fads.most_common(2)] == [106, 102]
+    assert sum(n for n in fads.values() if n >= 5) == 612
+
+
+def test_proboscidea_brackets_are_wide_in_secular_years_too():
+    """§2.6 before the compression.  Not one of the 1,657 occurrences is a
+    point -- the narrowest bracket is 11.7 kyr -- and aggregating them widens
+    rather than narrows the result, because a pair's FAD bracket spans its
+    oldest occurrence's whole bin."""
+    data = occurrence_dataset()
+    occurrence_widths = sorted(o.early - o.late for o in data.occurrences)
+    assert min(occurrence_widths) == pytest.approx(11700.0)
+    assert median(occurrence_widths) == pytest.approx(1.02e6, rel=1e-3)
+    assert max(occurrence_widths) == pytest.approx(23.0283e6, rel=1e-3)
+    widths = sorted(i.fad_early - i.fad_late for i in cell_intervals())
+    assert median(widths) == pytest.approx(2.5683e6, rel=1e-4)
+    assert max(widths) == pytest.approx(20.46e6, rel=1e-4)
+
+
+def test_regridding_needs_no_refetch():
+    """§3.1: the cell size is declared intent, not baked into the data, so
+    asking the resolution question is a re-grid and not a re-fetch."""
+    assert len(cell_intervals(degrees=1.0)) == 777
+    assert len(cell_intervals(degrees=2.0)) == 675
+    assert len(cell_intervals(degrees=5.0)) == 541
+    assert len(cell_intervals(degrees=10.0)) == 434
+    data = occurrence_dataset()
+    assert [len(data.cells(degrees=d)) for d in (1.0, 2.0, 5.0, 10.0)] == [
+        454, 334, 196, 106]
