@@ -9,11 +9,19 @@ secular-age interval with a bracket on each end*, which is exactly
 downstream -- the mapping into young-earth time, the boundary rules at the
 Flood, `in_range`, the window and the rate bins -- is `card.ranges`, unchanged.
 
-Two steps, one function each:
+Four steps, one function each:
 
 * `cell_for` places a coordinate in a cell.
 * `intervals_for_cells` groups a dataset's occurrences by (taxon, cell) and
   turns each group into one `Interval`.
+* `map_arrivals` sends those through `card.ranges.map_intervals` and zips the
+  result back onto cells.
+* `cell_frames` reduces the arrivals to the *distinct instants* at which some
+  cell is first occupied, which is the only honest time axis for a map of
+  them: the occurrences behind a cell share a stratigraphic bin with the
+  occurrences behind many other cells, so 334 cells carry 61 instants and two
+  of those carry 106 and 102 pairs.  `arrival_bins` and
+  `first_arrival_by_label` are the two summaries the artifact reports.
 
 `card` knows nothing about where occurrences come from.  The interchange
 format (`SCHEMA`, read by `parse_occurrences`) is generic, and the PaleobioDB
@@ -60,21 +68,33 @@ import os
 from collections import defaultdict
 from dataclasses import dataclass
 from numbers import Real
+from statistics import median
 from typing import (Any, Dict, Iterable, List, Mapping, Optional, Sequence,
                     Tuple)
 
-from .ranges import UNITS, Interval
+from .chronology import Chronology
+from .models import DecayModel
+from .ranges import (FLOOD_BINS, POLICIES, UNITS, Interval, MappedInterval,
+                     RateBin, map_intervals, rate_bins, years_after_flood)
 
 __all__ = [
     "SCHEMA",
     "DEFAULT_CELL_DEGREES",
+    "ARRIVAL_BINS",
     "Occurrence",
     "Cell",
     "OccurrenceDataset",
+    "CellArrival",
+    "Frame",
+    "RegionArrivals",
     "cell_for",
     "parse_occurrences",
     "load_occurrences",
     "intervals_for_cells",
+    "map_arrivals",
+    "cell_frames",
+    "arrival_bins",
+    "first_arrival_by_label",
 ]
 
 #: The interchange format this module reads, and
@@ -86,6 +106,18 @@ SCHEMA = "card.occurrences/1"
 #: where the figure comes from; see the plan's section 1.1 for what that does
 #: and does not borrow.
 DEFAULT_CELL_DEGREES = 2.0
+
+#: Post-Flood bins for `arrival_bins`, as ``(lo, hi)`` years after the
+#: Flood's end.  Fifty-year bins to year 2,100, then everything after.
+#:
+#: `card.ranges.POST_FLOOD_BINS` is far too coarse for this: the proboscidean
+#: record occupies years 28 to 2,050 after the Flood at K/Pg, so four of those
+#: bins hold every arrival.  These are anchored to the Flood and not to the
+#: data, so a curve drawn under one calibration can be laid over another --
+#: the whole argument of `fossil_series_plan.md` section 2.5.
+ARRIVAL_BINS: Tuple[Tuple[float, Optional[float]], ...] = tuple(
+    [(float(lo), float(lo + 50)) for lo in range(0, 2100, 50)]
+    + [(2100.0, None)])
 
 _OCC_KEYS = frozenset({
     "id", "taxon", "taxon_id", "lat", "lng", "early", "late", "label",
@@ -594,3 +626,330 @@ def intervals_for_cells(
                 f"name with two ids in one dataset causes this.")
         seen[interval.id] = interval.label
     return tuple(intervals)
+
+
+# ------------------------------------------------------------------ mapping
+
+@dataclass(frozen=True)
+class CellArrival:
+    """
+    One (taxon, cell) pair in young-earth time.
+
+    The mapping itself is `card.ranges.MappedInterval`, carried whole and
+    unmodified: `arrival.fad_true_age` is when the taxon first appears in the
+    cell, `arrival.fad_bracket_true` the bracket around it, `arrival.in_range`
+    whether the calibration reaches that far back at all.
+
+    Attributes:
+        cell: Where.
+        taxon: What.
+        arrival: The mapped interval, from `card.ranges`.
+        occurrences: How many occurrences the pair rests on.  One is weak
+            evidence rather than none, and 458 of the 675 proboscidean pairs
+            rest on one.
+        label: The region tag the occurrences carried, or None if they carried
+            none or disagreed.
+    """
+
+    cell: Cell
+    taxon: str
+    arrival: MappedInterval
+    occurrences: int
+    label: Optional[str] = None
+
+    @property
+    def true_age(self) -> Optional[float]:
+        """When the taxon first appears here, as an AGE, or None if the
+        calibration does not reach it."""
+        return self.arrival.fad_true_age
+
+    @property
+    def in_range(self) -> bool:
+        return self.arrival.in_range
+
+    @property
+    def bracket(self) -> Optional[Tuple[Optional[float], Optional[float]]]:
+        """The arrival's bracket in young-earth years, as mapped."""
+        return self.arrival.fad_bracket_true
+
+    @property
+    def bracket_width(self) -> Optional[float]:
+        """How wide the bracket is, in young-earth years, or None if either
+        bound is past the calibration.  The median proboscidean arrival's is
+        377 years on a 2,021-year axis, so a marker drawn without it asserts
+        a precision the data does not have."""
+        pair = self.arrival.fad_bracket_true
+        if pair is None or pair[0] is None or pair[1] is None:
+            return None
+        return abs(pair[0] - pair[1])
+
+
+def map_arrivals(
+    model: DecayModel,
+    chronology: Chronology,
+    dataset: OccurrenceDataset,
+    policy: str = POLICIES[0],
+    degrees: Optional[float] = None,
+    min_occurrences: int = 1,
+    label: Optional[str] = None,
+) -> Tuple[CellArrival, ...]:
+    """
+    Grid a dataset, aggregate it and map every (taxon, cell) pair.
+
+    One call to `card.ranges.map_intervals`, whose result is zipped back onto
+    cells: there is no second root-finding path, so the boundary rules at the
+    Flood, the mapping cache and the `in_range` contract are the ones
+    `card.ranges` is tested for.
+
+    Args:
+        model: The calibrated model.
+        chronology: The chronology it was calibrated under.
+        dataset: The occurrences.
+        policy: How a range is read off its brackets; see
+            `card.ranges.POLICIES`.
+        degrees: Cell size; the dataset's `cell_degrees` if omitted.
+        min_occurrences: Drop pairs resting on fewer occurrences than this.
+        label: Keep only occurrences carrying this region tag.
+
+    Returns:
+        One arrival per (taxon, cell) pair, in the order
+        `intervals_for_cells` produced them.
+
+    Raises:
+        ValueError: As `intervals_for_cells` and `card.ranges.map_intervals`
+            do; invalid input is never a NaN or a plausible number.
+    """
+    intervals = intervals_for_cells(
+        dataset, degrees=degrees, min_occurrences=min_occurrences, label=label)
+    size = dataset.cell_degrees if degrees is None else _degrees(degrees)
+
+    # Rebuild the (taxon, cell) key from the occurrences rather than parsing
+    # it back out of the interval id: the id exists for card.ranges, and
+    # re-deriving data from a display string is how the two drift apart.
+    cells: Dict[str, Cell] = {}
+    labels: Dict[str, Optional[str]] = {}
+    tags: Dict[str, set] = defaultdict(set)
+    for occurrence in dataset.occurrences:
+        if label is not None and occurrence.label != label:
+            continue
+        cell = occurrence.cell(size)
+        key = f"{occurrence.taxon_id or occurrence.taxon}@{cell.key}"
+        cells[key] = cell
+        if occurrence.label is not None:
+            tags[key].add(occurrence.label)
+    for key, seen in tags.items():
+        labels[key] = seen.pop() if len(seen) == 1 else None
+
+    mapped = map_intervals(model, chronology, intervals, policy)
+    arrivals = []
+    for interval, row in zip(intervals, mapped):
+        arrivals.append(CellArrival(
+            cell=cells[interval.id],
+            taxon=interval.group or interval.label,
+            arrival=row,
+            occurrences=interval.occurrences or 0,
+            label=labels.get(interval.id),
+        ))
+    return tuple(arrivals)
+
+
+# --------------------------------------------------------------- reductions
+
+@dataclass(frozen=True)
+class Frame:
+    """
+    One instant at which some cell is first occupied, and what it adds.
+
+    A frame is not a time step of equal length; it is a value the data
+    actually takes.  The map advances frame by frame because a continuous
+    slider would imply resolution the record does not have: the proboscidean
+    record's 334 cells are first occupied at only 61 distinct instants, and
+    the two largest of those light up 60 and 59 cells at once, because the
+    occurrences behind them share a PaleobioDB stratigraphic bin.
+
+    Attributes:
+        true_age: The instant, as an AGE.
+        secular_age: The secular age it was mapped from.
+        entered: The cells first occupied at this instant, sorted.  ``len`` of
+            it is what the map draws, and the number to put on the step.
+        ties: How many (taxon, cell) pairs share this instant, which is at
+            least ``len(entered)`` and usually more, since a cell already
+            occupied can receive another taxon at the same instant.  Summed
+            over the frames it need not reach the pair count: a pair whose
+            instant is no cell's *first* occupation gets no frame.  For the
+            proboscidean record that is 11 pairs at 5 of its 66 instants.
+        occupied: How many cells are occupied at and before it, cumulative.
+        labels: Which region tags the entering cells carry, sorted.
+    """
+
+    true_age: float
+    secular_age: float
+    entered: Tuple[Cell, ...]
+    ties: int
+    occupied: int
+    labels: Tuple[str, ...] = ()
+
+
+def cell_frames(arrivals: Sequence[CellArrival]) -> Tuple[Frame, ...]:
+    """
+    The distinct instants at which cells are first occupied, oldest first.
+
+    A cell's arrival is its *earliest* (taxon, cell) arrival: the map shows
+    when the clade reaches a place, not when each species does.  Pairs whose
+    FAD the calibration cannot reach (`in_range` false) are counted in `ties`
+    of no frame and occupy no cell -- they are reported by `map_arrivals`, not
+    dropped, and a page should say how many there are.
+
+    Args:
+        arrivals: Output of `map_arrivals`.
+
+    Returns:
+        One frame per distinct instant.  Empty if no arrival is in range.
+    """
+    first: Dict[Cell, Tuple[float, float]] = {}
+    ties: Dict[float, int] = defaultdict(int)
+    for arrival in arrivals:
+        age = arrival.true_age
+        if age is None:
+            continue
+        ties[age] += 1
+        current = first.get(arrival.cell)
+        if current is None or age > current[0]:
+            first[arrival.cell] = (age, arrival.arrival.fad_secular_age)
+
+    by_age: Dict[float, List[Cell]] = defaultdict(list)
+    secular: Dict[float, float] = {}
+    tags: Dict[float, set] = defaultdict(set)
+    label_of = {a.cell: a.label for a in arrivals if a.label is not None}
+    for cell, (age, secular_age) in first.items():
+        by_age[age].append(cell)
+        secular[age] = secular_age
+        if cell in label_of:
+            tags[age].add(label_of[cell])
+
+    frames = []
+    occupied = 0
+    for age in sorted(by_age, reverse=True):
+        entered = tuple(sorted(by_age[age]))
+        occupied += len(entered)
+        frames.append(Frame(
+            true_age=age,
+            secular_age=secular[age],
+            entered=entered,
+            ties=ties[age],
+            occupied=occupied,
+            labels=tuple(sorted(tags[age])),
+        ))
+    return tuple(frames)
+
+
+def arrival_bins(
+    arrivals: Sequence[CellArrival],
+    chronology: Chronology,
+    flood_bins: Sequence[float] = FLOOD_BINS,
+    post_flood_bins: Sequence[Tuple[float, Optional[float]]] = ARRIVAL_BINS,
+) -> Tuple[RateBin, ...]:
+    """
+    Arrivals per young-earth year, in bins fixed relative to the Flood.
+
+    `card.ranges.rate_bins` with `ARRIVAL_BINS`, so an "origination" here is a
+    (taxon, cell) pair first appearing and an "extinction" is one last
+    appearing.  Rates are per day inside the Flood and per year after it, and
+    nothing converts one into the other.
+
+    Args:
+        arrivals: Output of `map_arrivals`.
+        chronology: The one they were mapped under.
+        flood_bins: Edges in days after the Flood's onset.
+        post_flood_bins: Contiguous ``(lo, hi)`` years after its end.
+
+    Returns:
+        The Flood's bins, then the post-Flood ones, in time order.
+    """
+    return rate_bins([a.arrival for a in arrivals], chronology,
+                     flood_bins, post_flood_bins)
+
+
+@dataclass(frozen=True)
+class RegionArrivals:
+    """
+    When one region's cells are first occupied.
+
+    `earliest` is the leading edge and the figure to report: across the three
+    filter pools measured for the proboscidean artifact it is identical for
+    Africa and Asia and moves 36 years for North America, while `middle` moves
+    by up to a factor of six.  Both are stated together because each is
+    smaller than the bracket on a single arrival.
+
+    Attributes:
+        label: The region tag.
+        cells: How many of its cells are occupied.
+        earliest: AGE of the first, or None if none is in range.
+        middle: Median AGE of them, or None.
+        latest: AGE of the last, or None.
+        out_of_range: Pairs whose FAD the calibration cannot reach.
+    """
+
+    label: str
+    cells: int
+    earliest: Optional[float]
+    middle: Optional[float]
+    latest: Optional[float]
+    out_of_range: int = 0
+
+
+def first_arrival_by_label(
+    arrivals: Sequence[CellArrival],
+) -> Tuple[RegionArrivals, ...]:
+    """
+    Per region: how many cells, and when the first and median are occupied.
+
+    This is the artifact's headline result, so it lives in the package and is
+    pinned by a test rather than computed in a build script. A cell counts
+    once, at its earliest arrival, under the label its occurrences carry.
+
+    Args:
+        arrivals: Output of `map_arrivals`.
+
+    Returns:
+        One entry per region tag, ordered by `earliest`, oldest first;
+        regions with no in-range arrival come last, by label.
+
+    Raises:
+        ValueError: If no arrival carries a label, which means the dataset has
+            no region tag and the question cannot be asked of it.
+    """
+    if not any(a.label is not None for a in arrivals):
+        raise ValueError(
+            "no arrival carries a region label, so there is nothing to group "
+            "by; the dataset's occurrences need a `label` (or `continent`).")
+
+    first: Dict[Tuple[str, Cell], float] = {}
+    out_of_range: Dict[str, int] = defaultdict(int)
+    labels = set()
+    for arrival in arrivals:
+        if arrival.label is None:
+            continue
+        labels.add(arrival.label)
+        if arrival.true_age is None:
+            out_of_range[arrival.label] += 1
+            continue
+        key = (arrival.label, arrival.cell)
+        if key not in first or arrival.true_age > first[key]:
+            first[key] = arrival.true_age
+
+    rows = []
+    for label in labels:
+        ages = sorted((age for (tag, _), age in first.items() if tag == label),
+                      reverse=True)
+        rows.append(RegionArrivals(
+            label=label,
+            cells=len(ages),
+            earliest=ages[0] if ages else None,
+            middle=median(ages) if ages else None,
+            latest=ages[-1] if ages else None,
+            out_of_range=out_of_range[label],
+        ))
+    rows.sort(key=lambda row: (row.earliest is None,
+                               -(row.earliest or 0.0), row.label))
+    return tuple(rows)

@@ -102,11 +102,18 @@ _EXPORTS = {
     "window_for": "card.ranges",
     # gridded point occurrences (card.ranges one layer down)
     "Cell": "card.grid",
+    "CellArrival": "card.grid",
+    "Frame": "card.grid",
     "Occurrence": "card.grid",
     "OccurrenceDataset": "card.grid",
+    "RegionArrivals": "card.grid",
+    "arrival_bins": "card.grid",
     "cell_for": "card.grid",
+    "cell_frames": "card.grid",
+    "first_arrival_by_label": "card.grid",
     "intervals_for_cells": "card.grid",
     "load_occurrences": "card.grid",
+    "map_arrivals": "card.grid",
     "parse_occurrences": "card.grid",
     "solve_flood_only": "card.calibrate",
     "solve_lambda_F": "card.calibrate",
@@ -182,11 +189,18 @@ if TYPE_CHECKING:  # pragma: no cover
     )
     from .grid import (
         Cell,
+        CellArrival,
+        Frame,
         Occurrence,
         OccurrenceDataset,
+        RegionArrivals,
+        arrival_bins,
         cell_for,
+        cell_frames,
+        first_arrival_by_label,
         intervals_for_cells,
         load_occurrences,
+        map_arrivals,
         parse_occurrences,
     )
     from .config import (

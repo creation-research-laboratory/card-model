@@ -5,7 +5,7 @@ gridded into 2° cells, each cell's first appearance of each species mapped
 through a CARD calibration, and the result drawn as a map that advances through
 young-earth time. Built for the K/Pg and N/Q post-Flood contacts.
 
-Status: **phases A-B built** on `feat/proboscidea-migration` (§6). Open questions
+Status: **phases A-C built** on `feat/proboscidea-migration` (§6). Open questions
 1 and 3–5 resolved by the author 2026-12-08; see §8. Written 2026-12-08 against
 `feat/fossil-ranges` at 5869e02, `card` 0.1.0. Every number marked *(measured)*
 was computed in this repo today against a live PaleobioDB pull of
@@ -220,29 +220,40 @@ to 47%: the African deep record is exactly the part that N/Q buries.
 The default `POST_FLOOD_BINS` are too coarse here — four of them hold every
 arrival. The artifact needs its own bin set, anchored to the Flood so the two
 calibrations stay comparable (`fossil_series_plan.md` §2.5): **50-year bins
-over years 0–2,100 after the Flood's end**, plus the `FLOOD_BINS` day bins
-unchanged for the N/Q in-Flood panel.
+over years 0–2,100 after the Flood's end** (`ARRIVAL_BINS`), plus the
+`FLOOD_BINS` day bins unchanged for the N/Q in-Flood panel. At K/Pg those fill
+24 non-empty bins and peak at **2.64 cells a year** in years 800–850, a bin
+holding 132 pairs that share one stratigraphic bin.
 
-### 2.5 There are only 61 distinct arrival instants *(measured)*
+### 2.5 There are only 61 steps, and two of them fill a third of the map *(measured)*
 
 This is the finding that constrains the deliverable most.
 
-Pool B's 675 *(species, cell)* pairs collapse to **66 distinct midpoint FAD
-values**, and at cell level its 334 cells have **61 distinct first-occupation
-instants** (pool A: 72 and 65; pool C: 61 and 55). The two largest ties carry
-**106 and 102 pairs**, and **612 of 675 pairs share an arrival time with at
-least five others**. The tie values are PBDB stratigraphic-bin midpoints —
-0.0703 Ma for "Late Pleistocene", 1.2958 Ma for a Gelasian-grade bin, and so
-on.
+Pool B's 675 *(taxon, cell)* pairs collapse to **66 distinct arrival
+instants** (pool A: 72; pool C: 61). The two largest ties carry **106 and 102
+pairs**, and **612 of 675 pairs share an arrival time with at least five
+others**. The tie values are PBDB stratigraphic-bin midpoints — 0.0703 Ma for
+"Late Pleistocene", 1.2958 Ma for a Gelasian-grade bin, and so on.
 
-**So the animation has at most 61 frames, and two of them light up 106 and 102
-cells at once.** That is not a spreading population; it is PBDB's binning seen
-through 5,000× compression.
+Of those 66 instants, **61 are the first occupation of some cell**; the other
+five are a cell already occupied receiving a second taxon, 11 pairs in all.
+And **the two largest of the 61 light up 60 and 59 of the 334 cells at
+once** — two steps out of 61 fill a third of the map.
+
+*(The first draft of this section quoted the 106/102 pair ties as though they
+were cells. Phase C's `Frame` separates them: `ties` counts pairs and
+`entered` counts cells, and the page shows the cell count, because the map
+draws cells.)*
+
+**So the animation has 61 frames and no more, whichever calibration is
+chosen.** The mapping is monotone, so distinct secular values stay distinct
+and tied ones stay tied: K/Pg and N/Q give the same 61. That is not a
+spreading population; it is PBDB's binning seen through 5,000× compression.
 
 The consequence for the design: **the map must show the tie structure instead
 of hiding it inside smooth motion.** A continuous animation implies temporal
 resolution the data does not have. §5.2 takes the frames from the distinct
-instants and labels each with how many cells it carries.
+instants and puts on each the number of cells it adds.
 
 ### 2.6 The dating uncertainty is a fifth of the timeline *(measured)*
 
@@ -668,10 +679,10 @@ Sections, top to bottom:
    objects (one panel is a post-Flood migration map, the other is 47%
    deposition during the Flood year), and setting them side by side is the
    comparison asked for.
-3. **The time control is a step through the 61 distinct instants** (§2.5), not
-   a continuous slider. Each step shows its true age, the secular bin it came
-   from, and "this step adds N cells". A play button steps; it does not
-   interpolate. Cells entered at the current step flash, cells already occupied
+3. **The time control is a step through the 61 frames** (§2.5), not a
+   continuous slider. Each step shows its true age, the secular age it was
+   mapped from, and how many cells it adds — up to 60 of the 334. A play
+   button steps; it does not interpolate. Cells entered at the current step flash, cells already occupied
    stay filled, and a cell's fill encodes how many species it holds.
 4. **Arrival brackets are drawn.** Each newly occupied cell carries its
    ±bracket as a bar on the time axis, per §2.6. A cell whose bracket spans
@@ -742,11 +753,15 @@ Each phase is a commit that leaves the suite green.
   cells, 85 species in one cell, AFR 66 / ASI 124 / NOA 144 cells, and the 66
   distinct midpoint FADs with their 106- and 102-pair ties. The distinct
   *instants* of §2.5 need a calibration and are pinned in phase C.
-- **C — mapping and the numbers.** `map_arrivals`, `cell_frames`,
-  `arrival_bins`, `first_arrival_by_label`, and the §2.4 / §2.7
-  characterization pins for both calibrations. This is the phase that either
-  confirms the Africa → Asia → North America cline or finds it to be an
-  artifact of my filter choices; it is deliberately before any drawing code.
+- **C — mapping and the numbers.** *Built.* `CellArrival`, `map_arrivals`,
+  `Frame`, `cell_frames`, `ARRIVAL_BINS`, `arrival_bins`, `RegionArrivals` and
+  `first_arrival_by_label`, with the §2.4–§2.7 pins at both calibrations: the
+  0-vs-319 in-Flood swing, the 28.3 → 2,049.6 year window, the N/Q split axis,
+  61 frames, the 377-year median bracket, and the cline (AFR 4,370.7 / ASI
+  4,238.9 / NOA 4,089.1, gaps 131.8 and 149.8). **The cline is confirmed**, and
+  it holds under the `maximum` policy as well as `midpoint`. Deliberately
+  before any drawing code, which is what made §2.5's pairs-versus-cells
+  conflation visible.
 - **D — `card grid` CLI.** The three tables, shared provenance header, CLI
   tests pinned byte-for-byte to the writer as `card ranges` is.
 - **E — the static page.** `build.py`, the template, the coastline conversion,
@@ -772,8 +787,8 @@ specific to this artifact:
   where people have collected, not necessarily where the animals were — and the
   same caution cuts the other way in Africa, where 533 of 679 species-rank rows
   have no recorded coordinate basis (§2.2).
-- **There are 61 arrival instants, not 675.** §2.5. The map advances in steps
-  that light up to 106 cells at once because those cells' occurrences share a
+- **There are 61 steps, not 675.** §2.5. Two of them light up 60 and 59 of
+  the 334 cells at once, because the occurrences behind those cells share a
   PBDB stratigraphic bin. Any impression of a wave front is produced by the
   binning and the compression together, not by the data resolving a front.
 - **A single arrival is dated to ±189 young-earth years on a 2,021-year
@@ -864,7 +879,7 @@ occupancy.
 | risk | mitigation |
 | --- | --- |
 | The artifact reads as "fossils confirm the model" when §2.4 shows the calibration *imposes* the timeline | caveat box above the map, not below; §7's honest claim quoted verbatim on the page |
-| 61 frames lighting up 106 cells at once look like a wave front | step through distinct instants, label the tie count per step, hatch wide-bracket cells (§5.2) |
+| two of the 61 frames lighting up 60 and 59 cells at once look like a wave front | step through distinct instants, put the cell count on each step, hatch wide-bracket cells (§5.2) |
 | The cline's gaps (131.8 yr, 149.8 yr) are of the same order as a single arrival's bracket (±189 yr) | both stated together on the page; phase C pins them before any drawing code exists |
 | My filter choices drive the result, and for Africa they nearly decide whether it is in the map at all (671 occurrences or 138) | §2.3 measures all three pools; the basis filter is a recorded field, `--degrees` and `--policy` are CLI arguments, and phase C runs before the page |
 | Antimeridian splitting North America from Asia | Pacific-centred frame, measured −18…298 with one 28° gap at Beringia (§5.3); fixture tests at lng 180 and in the southern hemisphere |
