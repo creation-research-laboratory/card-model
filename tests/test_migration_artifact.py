@@ -74,7 +74,7 @@ def test_the_page_carries_no_build_timestamp():
     assert "no build timestamp" in text
     stamps = re.findall(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}", text)
     # The only timestamp is the dataset's own retrieval time.
-    assert set(stamps) == {"2026-12-09T00:21:47"}
+    assert set(stamps) == {"2026-12-09T01:01:28"}
 
 
 def test_build_writes_where_it_is_told(tmp_path):
@@ -175,18 +175,18 @@ def test_the_two_panels_are_different_objects(payload):
     """§2.4: K/Pg is a migration map, N/Q is 47% burial during the Flood."""
     kpg, nq = payload["panels"]
     assert (kpg["layout"], kpg["in_flood"]) == ("post_flood", 0)
-    assert (nq["layout"], nq["in_flood"]) == ("split", 319)
-    assert kpg["pairs"] == nq["pairs"] == 675
+    assert (nq["layout"], nq["in_flood"]) == ("split", 533)
+    assert kpg["pairs"] == nq["pairs"] == 1005
     assert kpg["out_of_range"] == nq["out_of_range"] == 0
 
 
 def test_the_steps_are_the_distinct_instants(payload):
-    """§2.5: 61 steps, the largest filling 60 of the 334 cells."""
+    """§2.5: 76 steps, the largest filling 65 of the 443 cells."""
     for panel in payload["panels"]:
-        assert len(panel["steps"]) == 61
-        assert len(panel["cells"]) == 334
-        assert max(len(s["cells"]) for s in panel["steps"]) == 60
-        assert panel["steps"][-1]["occupied"] == 334
+        assert len(panel["steps"]) == 76
+        assert len(panel["cells"]) == 443
+        assert max(len(s["cells"]) for s in panel["steps"]) == 65
+        assert panel["steps"][-1]["occupied"] == 443
         ages = [s["age"] for s in panel["steps"]]
         assert ages == sorted(ages, reverse=True)
 
@@ -209,9 +209,11 @@ def test_wide_bracket_cells_are_marked(payload):
 def test_the_region_tables_carry_the_cline(payload):
     """§2.7, the headline result."""
     kpg = payload["panels"][0]
-    assert [r["region"] for r in kpg["regions"]] == ["AFR", "ASI", "NOA"]
-    assert [r["cells"] for r in kpg["regions"]] == [66, 124, 144]
-    assert [r["earliest"] for r in kpg["regions"]] == [4370.7, 4238.9, 4089.1]
+    assert [r["region"] for r in kpg["regions"]] == ["AFR", "ASI", "EUR",
+                                                     "NOA"]
+    assert [r["cells"] for r in kpg["regions"]] == [66, 124, 110, 144]
+    assert [r["earliest"] for r in kpg["regions"]] == [4370.7, 4238.9,
+                                                       4145.2, 4089.1]
 
 
 def test_the_earliest_cells_are_african(payload):
@@ -228,11 +230,11 @@ def test_the_caveats_are_above_the_maps_not_below_them():
         'id="panels"')
     for claim in [
         "no migration rate is measured",
-        "There are 61 steps",
-        "There are no arrows on this map",
-        "Europe is out of scope, not empty",
+        "There are 76 steps",
+        "this map draws no arrows",
+        "South America is out of scope, not empty",
         "not rotated to any",
-        "138 of 334 cells rest on a single",
+        "307 of 443 cells have their",
     ]:
         assert claim in text, claim
 
@@ -255,15 +257,15 @@ def test_the_page_says_the_cline_does_not_survive_nq():
     assert "281.6 years apart" in text
     assert "0.1 years apart" in text
     assert "37 days" in text
-    assert "142 of 334 cells are first" in text
+    assert "215 of 443 cells are first" in text
     assert "not a fact about the fossils" in text
 
 
 def test_the_two_panels_report_their_own_in_flood_cell_counts(payload):
     kpg, nq = payload["panels"]
     assert sum(1 for c in kpg["cells"] if c["in_flood"]) == 0
-    assert sum(1 for c in nq["cells"] if c["in_flood"]) == 142
-    assert sum(1 for s in nq["steps"] if s["in_flood"]) == 45
+    assert sum(1 for c in nq["cells"] if c["in_flood"]) == 215
+    assert sum(1 for s in nq["steps"] if s["in_flood"]) == 57
 
 
 def test_the_nq_leading_edges_are_a_tenth_of_a_year_apart(payload):
@@ -273,3 +275,34 @@ def test_the_nq_leading_edges_are_a_tenth_of_a_year_apart(payload):
         return round(max(ages) - min(ages), 1)
     assert spread(kpg) == 281.6
     assert spread(nq) == 0.1
+
+
+def test_a_step_carries_days_inside_the_flood_and_years_outside_it(payload):
+    """card.ranges' rule, which the page has to honour too: days after the
+    Flood's onset inside it, years after its end beyond it, never one
+    converted into the other. Each field is null on the other side, so the
+    readout cannot print a day as a year by reaching for the wrong one.
+
+    This is a regression pin. The first version guarded `after` with
+    `true_age < flood_end_age` and then read it on the in-Flood branch, so
+    every in-Flood step rendered "day null of the Flood year" -- 57 of the
+    N/Q panel's 76 steps."""
+    for panel in payload["panels"]:
+        for step in panel["steps"]:
+            if step["in_flood"]:
+                assert step["flood_day"] is not None
+                assert step["after"] is None
+                assert 0.0 <= step["flood_day"] <= 366.0
+            else:
+                assert step["after"] is not None
+                assert step["flood_day"] is None
+
+    kpg, nq = payload["panels"]
+    assert not [s for s in kpg["steps"] if s["in_flood"]]
+    in_flood = [s for s in nq["steps"] if s["in_flood"]]
+    assert len(in_flood) == 57
+    assert in_flood[0]["flood_day"] == pytest.approx(60.54, abs=5e-3)
+    assert in_flood[-1]["flood_day"] == pytest.approx(230.01, abs=5e-3)
+    # Not the plan's 60.54-365.25: that is the in-Flood extent of every
+    # arrival, while a frame is only a cell's *first* one, and no cell is
+    # first occupied after day 230.

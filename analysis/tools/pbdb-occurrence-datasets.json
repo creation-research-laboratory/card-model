@@ -11,7 +11,9 @@
     "`continents` are PBDB's own codes, and each is fetched as its own request",
     "so that the continent is a recorded fact per occurrence rather than",
     "something this tool derives from a country code. Note that NOA includes",
-    "Central America and ASI includes the Arabian peninsula.",
+    "Central America, ASI includes the Arabian peninsula, and EUR includes",
+    "European Russia -- so the ASI/EUR line runs down the Urals, not around",
+    "the Mediterranean.",
     "",
     "`basis_excluded` lists PBDB latlng_basis codes to drop. 'P' is",
     "'based on political unit' -- a coordinate derived from a province, whose",
@@ -30,7 +32,7 @@
       "taxon_name": "Proboscidea",
       "class": "Mammalia",
       "rank": "species",
-      "continents": ["AFR", "ASI", "NOA"],
+      "continents": ["AFR", "ASI", "EUR", "NOA"],
       "basis_excluded": ["P"],
       "cell_degrees": 2
     }
