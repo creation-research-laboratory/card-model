@@ -171,6 +171,56 @@ having the most cells**. Later arrival with more sampling is the opposite of
 what a sampling artifact produces. It is one region out of five, with an error
 bar as wide as the effect.
 
+## Tracks and nests: evidence about water level
+
+Not every occurrence says the same thing. A **trackway** records an animal
+walking on a surface and a **nest** records eggs laid on one, so both require
+that surface to have been exposed above water, however briefly. A **bone**
+requires nothing of the sort: a carcass can be deposited under water, and can
+have travelled. So the map draws track and nest cells on their own colour
+ramp.
+
+The dataset records which is which, from PaleobioDB's own flags, and the split
+is parataxonomic — an ichnogenus names footprints and an oogenus names
+eggshell, so no taxon carries two kinds:
+
+```python
+from pathlib import Path
+import card, json
+REPO = Path(card.__file__).resolve().parents[2]
+doc = json.loads((REPO / "analysis" / "data" / "sauropodomorpha-occs.json").read_text())
+
+print("occurrences by kind:", doc["review"]["by_kind"])
+
+tracks = sorted({r["taxon"] for r in doc["occurrences"] if r["kind"] == "track"})
+nests = sorted({r["taxon"] for r in doc["occurrences"] if r["kind"] == "nest"})
+print(f"{len(tracks)} ichnogenera, e.g. {', '.join(tracks[:3])}")
+print(f"{len(nests)} oogenera, e.g. {', '.join(nests[:3])}")
+print("every oogenus ends in -oolithus:",
+      all(t.split()[0].endswith("oolithus") for t in nests))
+```
+
+```text
+occurrences by kind: {'body': 1204, 'nest': 198, 'track': 214}
+48 ichnogenera, e.g. Barrancapus, Barrancapus cresapi, Breviparopus
+26 oogenera, e.g. Duovallumoolithus shangdanensis, Faveoloolithus, Faveoloolithus ningxiaensis
+every oogenus ends in -oolithus: True
+```
+
+412 such occurrences touch 129 of the 340 cells.
+
+**A mark is an event, not a state.** A trackway dates one moment — the animal
+crossed that surface then — and says nothing about the next instant. So a
+cell is marked at the step where its evidence sits and nowhere else, and can
+be green at one step and ordinary again at the following one. The 146 marks
+fall on 56 of the 85 steps.
+
+One wrinkle the page states rather than hides: a step is an instant at which
+some cell is *first* occupied, so later evidence in an already-occupied cell
+has no step of its own. 208 of the 218 exposure arrivals land exactly on a
+step; the rest are drawn at the nearest, moved by at most 1.71 days against a
+5.49-day median dating bracket.
+
 ## Two chronologies
 
 ```python

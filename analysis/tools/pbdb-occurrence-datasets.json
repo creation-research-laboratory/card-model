@@ -103,6 +103,7 @@
       "cell_degrees": 2,
       "envtype": "terrestrial",
       "min_age_ma": 66,
+      "record_kind": true,
       "paleomodel": {
         "model": "paleomap",
         "anchor_plate": 0,

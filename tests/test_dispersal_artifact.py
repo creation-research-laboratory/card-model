@@ -237,3 +237,104 @@ def test_the_committed_page_is_what_the_script_builds():
     page, data = db.build()
     assert PAGE.read_text(encoding="utf-8") == page
     assert DATA.read_text(encoding="utf-8") == data
+
+
+# ------------------------------------------------- tracks, nests, exposure
+
+def test_the_dataset_records_what_kind_of_evidence_each_row_is():
+    """The distinction is physical, not taxonomic: a trackway records an
+    animal walking on a surface and a nest records eggs laid on one, so both
+    need that surface to have been exposed above water.  A bone needs nothing
+    of the sort -- a carcass can be deposited under water, and can have
+    travelled."""
+    doc = json.loads((ROOT / "analysis" / "data"
+                      / "sauropodomorpha-occs.json").read_text())
+    assert doc["review"]["by_kind"] == {"body": 1204, "nest": 198, "track": 214}
+
+
+def test_the_kinds_are_parataxonomic_so_one_per_taxon():
+    """Which is what makes the per-taxon lookup in the build sound: an
+    ichnogenus names footprints and an oogenus names eggshell, so no taxon
+    carries two kinds."""
+    doc = json.loads((ROOT / "analysis" / "data"
+                      / "sauropodomorpha-occs.json").read_text())
+    kinds = db.kinds_by_taxon(doc)
+    assert len(kinds) == 503
+    assert set(kinds.values()) == {"body", "track", "nest"}
+
+
+def test_exposure_marks_are_events_not_states(payload):
+    """**The rule this feature turns on.**  A trackway dates one moment: the
+    animal crossed that surface then.  Exposure at that instant is not
+    exposure at the next, so a mark belongs to its own step and is never
+    carried forward -- a cell can be marked at one step and ordinary again at
+    the following one.
+
+    The payload therefore carries marks per STEP, not a day per cell from
+    which a page could persist them."""
+    assert "stepMarks" in payload
+    assert len(payload["stepMarks"]) == len(payload["steps"])
+    assert not any("cellExposureDays" in p for p in payload["panels"])
+    marked_steps = [s for s in payload["stepMarks"] if s]
+    assert len(marked_steps) == 56
+    assert sum(len(s) for s in payload["stepMarks"]) == 146
+    # A cell marked at more than one step is exactly what "not a state" means.
+    seen = [i for s in payload["stepMarks"] for i in s]
+    assert len(seen) > len(set(seen))
+
+
+def test_marks_are_shared_because_the_step_order_is(payload):
+    """An arrival lands on the same step whatever the calibration, so which
+    cells are marked at which step does not depend on it -- only the step's
+    date does.  The build refuses to publish if that stops being true."""
+    for item in payload["panels"]:
+        assert item["exposureCells"] == 129
+        assert item["exposureMarks"] == 146
+        assert item["exposureInstants"] == 56
+
+
+def test_every_marked_cell_is_already_drawn_when_it_is_marked(payload):
+    """A cell is drawn from its first burial onwards, so a mark that landed
+    on an earlier step would be invisible."""
+    for item in payload["panels"]:
+        for step_index, cells in enumerate(payload["stepMarks"]):
+            step_day = item["stepDays"][step_index]
+            for cell_index in cells:
+                assert item["cellDays"][cell_index] <= step_day + 1e-9
+
+
+def test_only_track_and_nest_cells_are_ever_marked(payload):
+    marked = {i for s in payload["stepMarks"] for i in s}
+    for i, cell in enumerate(payload["cells"]):
+        if i in marked:
+            assert cell["exposureKinds"], cell
+            assert set(cell["exposureKinds"]) <= set(db.EXPOSURE_KINDS)
+        if not cell["exposureKinds"]:
+            assert i not in marked
+    assert len({i for i, c in enumerate(payload["cells"])
+                if c["exposureKinds"]}) == 129
+
+
+@pytest.mark.parametrize("key, snap", [
+    ("masoretic-kpg", 1.71), ("masoretic-nq", 0.43),
+    ("septuagint-kpg", 1.82), ("septuagint-nq", 0.45),
+])
+def test_the_snap_to_a_step_is_small_against_the_dating_bracket(payload, key, snap):
+    """A step is an instant at which some cell is FIRST occupied, so later
+    evidence in an already-occupied cell has no step of its own and is drawn
+    at the nearest.  That is only honest while the move is small."""
+    item = panel_of(payload, key)
+    assert item["markSnap"] == snap
+    assert item["markSnap"] < item["medianBracket"] / 2
+
+
+def test_the_page_explains_what_the_second_colour_means(page_text):
+    """A reader must not take the green cells for a taxonomic category.
+
+    Whitespace-normalised: the prose is wrapped, so a sentence that reads as
+    one line in the source spans two in the file."""
+    flat = " ".join(page_text.split())
+    assert "exposed above water" in flat
+    assert "a carcass can be deposited under water" in flat
+    assert "Exposure at that instant is not exposure at the next" in flat
+    assert "ramp exposure" in flat
