@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sauropodomorph burial order in the Flood year</title>
+<meta name="claude:search" content="Sauropodomorph burial order under the CARD accelerated-decay model: every terrestrial sauropodomorph occurrence in the Paleobiology Database, gridded into 2-degree cells on reconstructed paleocoordinates and placed in the Flood year at two post-Flood contacts, the Cretaceous-Paleogene and the Neogene-Quaternary, under the Masoretic and Septuagint chronologies. It tests whether a continent-to-continent dispersal pattern emerges inside the Flood year, and reports that it does not: the order the continents enter is the same size as the dating uncertainty behind it.">
+<meta name="description" content="Sauropodomorph burial order under the CARD accelerated-decay model: every terrestrial sauropodomorph occurrence in the Paleobiology Database, gridded into 2-degree cells on reconstructed paleocoordinates and placed in the Flood year at two post-Flood contacts, the Cretaceous-Paleogene and the Neogene-Quaternary, under the Masoretic and Septuagint chronologies. It tests whether a continent-to-continent dispersal pattern emerges inside the Flood year, and reports that it does not: the order the continents enter is the same size as the dating uncertainty behind it.">
+<style>
+:root {
+  --ink: #1b1d21; --muted: #5d6470; --faint: #8b929e; --rule: #dcdfe5;
+  --page: #fbfbfc; --card: #ffffff; --sea: #eef3f8; --land: #ded9cf;
+  --landline: #c3bcae; --early: #2c5f8a; --late: #c0442c; --warn: #a3321c;
+  --signal: #2c5f8a; --noise: #b9b2a6;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink);
+  font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+main { max-width: 860px; margin: 0 auto; padding: 48px 20px 96px; }
+h1 { font-size: 30px; line-height: 1.25; margin: 0 0 12px; letter-spacing: -0.01em; }
+h2 { font-size: 20px; margin: 44px 0 10px; letter-spacing: -0.01em; }
+h3 { font-size: 15px; margin: 24px 0 8px; }
+p { margin: 0 0 14px; }
+.lede { font-size: 18px; color: var(--muted); margin-bottom: 28px; }
+.note { font-size: 14px; color: var(--muted); }
+.card { background: var(--card); border: 1px solid var(--rule);
+        border-radius: 10px; padding: 18px 20px; margin: 18px 0; }
+.finding { border-left: 3px solid var(--signal); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--rule); }
+th:first-child, td:first-child { text-align: left; }
+thead th { color: var(--muted); font-weight: 600; font-size: 12px;
+           text-transform: uppercase; letter-spacing: 0.04em; }
+td { font-variant-numeric: tabular-nums; }
+tr.uncounted td { color: var(--faint); }
+
+.toggle { display: flex; margin: 0 0 6px; }
+.toggle button { font: inherit; font-size: 14px; padding: 7px 16px;
+  cursor: pointer; background: var(--card); color: var(--muted);
+  border: 1px solid var(--rule); margin-right: -1px; }
+.toggle button:first-child { border-radius: 7px 0 0 7px; }
+.toggle button:last-child { border-radius: 0 7px 7px 0; margin-right: 0; }
+.toggle button[aria-pressed="true"] { background: var(--ink); color: #fff;
+  border-color: var(--ink); }
+#chronology-note { font-size: 13px; color: var(--muted); margin: 0 0 22px; }
+#chronology-note .provisional { color: var(--warn); }
+
+/* the signal-to-noise panel */
+.sn { margin: 10px 0 4px; }
+.sn-row { display: grid; grid-template-columns: 170px 1fr 86px;
+          align-items: center; gap: 10px; margin-bottom: 8px; }
+.sn-row .lbl { font-size: 13px; color: var(--muted); }
+.sn-row .val { font-size: 13px; font-variant-numeric: tabular-nums;
+               color: var(--ink); }
+.sn-bar { height: 16px; border-radius: 3px; }
+.sn-bar.signal { background: var(--signal); }
+.sn-bar.noise { background: var(--noise); }
+.sn-verdict { font-size: 14px; margin-top: 10px; }
+
+.panel { margin: 26px 0 8px; }
+.panel-head { display: flex; align-items: baseline; justify-content: space-between;
+              gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+.panel-head h2 { margin: 0; }
+.panel-head .where { font-size: 13px; color: var(--faint); }
+.map-wrap { background: var(--sea); border: 1px solid var(--rule);
+            border-radius: 8px; overflow: hidden; }
+svg { display: block; width: 100%; height: auto; }
+.coast { fill: var(--land); stroke: var(--landline); stroke-width: 0.5; }
+.cell { stroke: rgba(255,255,255,0.6); stroke-width: 0.4; }
+.controls { display: flex; align-items: center; gap: 12px; margin: 10px 0 4px; }
+.controls button { font: inherit; font-size: 14px; padding: 6px 14px;
+  cursor: pointer; background: var(--ink); color: #fff; border: 0;
+  border-radius: 6px; min-width: 78px; }
+.controls input[type=range] { flex: 1; min-width: 120px; }
+.readout { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums;
+           display: flex; gap: 16px; flex-wrap: wrap; }
+.readout b { color: var(--ink); font-weight: 600; }
+.strip { display: flex; gap: 2px; align-items: flex-end; height: 42px;
+         margin: 12px 0 2px; }
+.strip div { flex: 1; background: var(--early); opacity: 0.75;
+             border-radius: 1px 1px 0 0; }
+.strip-axis { display: flex; justify-content: space-between; font-size: 11px;
+              color: var(--faint); }
+.legend { display: flex; align-items: center; gap: 10px; font-size: 13px;
+          color: var(--muted); margin: 14px 0 0; flex-wrap: wrap; }
+.ramp { width: 160px; height: 10px; border-radius: 5px;
+        background: linear-gradient(90deg, var(--early), var(--late)); }
+.swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px;
+          vertical-align: -1px; }
+details.caveats { border: 1px solid var(--rule); border-radius: 10px;
+                  background: var(--card); padding: 0 20px; margin: 34px 0 18px; }
+details.caveats > summary { cursor: pointer; padding: 16px 0; font-weight: 600;
+  font-size: 16px; list-style: none; }
+details.caveats > summary::-webkit-details-marker { display: none; }
+details.caveats > summary::before { content: "\25B8  "; color: var(--faint); }
+details.caveats[open] > summary::before { content: "\25BE  "; }
+details.caveats ol { padding-left: 20px; margin: 0 0 8px; }
+details.caveats li { margin-bottom: 10px; font-size: 15px; }
+footer { margin-top: 52px; padding-top: 20px; border-top: 1px solid var(--rule);
+         font-size: 13px; color: var(--faint); }
+footer a { color: var(--muted); }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 680px) { .cols { grid-template-columns: 1fr; }
+  .sn-row { grid-template-columns: 120px 1fr 72px; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Sauropodomorph burial order in the Flood year</h1>
+<p class="lede">Every terrestrial sauropodomorph PaleobioDB holds, placed in
+the Flood year by the CARD accelerated-decay model, on the continents as the
+PALEOMAP reconstruction has them at the time. It asks whether the continents
+begin receiving burials in an order — and answers that the order is not
+resolved by the data behind it.</p>
+
+<div class="card finding">
+<p style="margin:0 0 10px"><strong>The question: does a continent-to-continent
+pattern emerge inside the Flood year?</strong> Both post-Flood contacts place
+this whole clade inside the Flood, so the question can be put to the Flood
+year itself — which neither of the earlier artifacts could do.</p>
+<p style="margin:0 0 6px"><strong>The answer: no, and here is why.</strong>
+The continents do enter in an order. That order is the same size as the
+uncertainty in the dates that produced it.</p>
+<div class="sn" id="signal-noise"></div>
+<p class="sn-verdict" id="sn-verdict"></p>
+</div>
+
+<h2>Chronology</h2>
+<div class="toggle" id="chronology-toggle"></div>
+<p id="chronology-note"></p>
+
+<div id="panels"></div>
+
+<div class="legend">
+  <span>day 0</span><span class="ramp"></span><span>day 365</span>
+  <span>&mdash; the same scale on both maps.</span>
+</div>
+<div class="legend">
+  <span><span class="swatch" style="background:#ded9cf"></span> land at the
+  step&rsquo;s nearest reconstruction</span>
+  <span><span class="swatch" style="background:#2c5f8a;opacity:0.45"></span>
+  faded: bracket wider than a quarter of the window</span>
+</div>
+
+<h2>When each region begins</h2>
+<p class="note">Regions are PaleobioDB's continents, which say where the
+<em>outcrop is today</em> — not where it was. Regions with fewer than
+20 cells are greyed and excluded from the spread above: a first
+arrival drawn from a handful of cells is noise with a number attached.</p>
+<div class="cols" id="regions"></div>
+
+<details class="caveats">
+<summary>What this does and does not show</summary>
+<div>
+<ol>
+<li><b>The headline is a null result, not a failure to find one.</b> The
+leading edges span <b data-fill="spreadOnly"></b> and the median cell's
+dating bracket is <b data-fill="bracketOnly"></b>. Africa, Europe and South
+America are tied <em>exactly</em>, because their earliest pairs share one
+PaleobioDB stratigraphic bin — which is what a record looks like when every
+continent's section starts at the same stratigraphic level.</li>
+<li><b>One detail cuts the other way.</b> Asia enters last while having the
+most cells. Later arrival with more sampling is the opposite of what a
+sampling artifact produces, so that one difference is worth something — and
+it is one region out of 5, with an error bar as wide as the
+effect.</li>
+<li><b>The continents are one landmass for most of the window.</b> Africa and
+South America sit a fixed 3,435 km apart from 230 to 150 Ma — a distance
+across Pangaea, not across ocean — reaching 6,236 km only by 70 Ma. For the
+Triassic and most of the Jurassic, "continent to continent" names regions of
+a single landmass.</li>
+<li><b>The calibration is imposed, not tested.</b> The decay model is solved
+from three matched date pairs and then applied. Nothing here is evidence for
+the model.</li>
+<li><b>This is burial, not range.</b> A cell marks where the Flood is
+modelled to have laid a sauropodomorph down — where a carcass came to rest,
+possibly after transport, not where the animal lived.</li>
+<li><b>340 cells over eight regions is a sparse map.</b> Empty ground
+usually means no sampled terrestrial section, not no animals.
+<b data-fill="singleCell"></b> cells take their earliest burial from a single
+occurrence.</li>
+<li><b>Positions are a model's output at one age.</b> Coordinates are
+reconstructed by the GPlates Web Service under PALEOMAP, each occurrence
+placed at the midpoint of its own bracket. The coastline is the nearest of
+7 reconstructions, shown beside each step so the gap is visible.</li>
+<li><b>The grid is equal-angle, so cells are not equal-area</b>, and a
+paleo-grid inherits that at every latitude a plate has occupied.</li>
+</ol>
+</div>
+</details>
+
+<footer>
+<p>Occurrences: <a href="https://paleobiodb.org/">The Paleobiology Database</a>,
+CC0 — 1,616 terrestrial occurrences of 503 genera, retrieved
+2026-12-09.</p>
+<p>Reconstruction and coastlines: <a href="https://gws.gplates.org">GPlates Web
+Service</a>, PALEOMAP model, data by the EarthByte Group, The University of
+Sydney, licensed
+<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Please
+cite the references listed at
+<a href="https://www.earthbyte.org/gplates-2-4-software-and-data-sets/">earthbyte.org</a>.
+Retrieved 2026-12-09.</p>
+<p>Built by <code>analysis/sauropodomorph_dispersal/build.py</code> from the
+CARD package 0.1.0. Period boundaries are ICS v2023/09.</p>
+</footer>
+</main>
+<script>
+var D = null;
+
+function fmtDay(day) {
+  if (day === null || day === undefined) return "\u2014";
+  return day < 100 ? "day " + day.toFixed(1) : "day " + Math.round(day);
+}
+
+function view(panel) {
+  var cells = D.cells.map(function (cell, i) {
+    var bracket = panel.cellBrackets[i];
+    return {
+      lat: cell.lat, lng: cell.lng, taxon: cell.taxon, region: cell.region,
+      occurrences: cell.occurrences, taxa: cell.taxa, period: cell.period,
+      secular: cell.secular, day: panel.cellDays[i], bracket: bracket,
+      wide: bracket !== null && bracket > D.wideBracket * panel.daySpan
+    };
+  });
+  var steps = D.steps.map(function (step, i) {
+    return {
+      secular: step.secular, period: step.period, slice: step.slice,
+      sliceAge: step.sliceAge, cells: step.cells, ties: step.ties,
+      occupied: step.occupied, day: panel.stepDays[i]
+    };
+  });
+  return { cells: cells, steps: steps };
+}
+
+var state = { chronology: null, step: {}, timer: {} };
+
+function colour(day) {
+  var t = Math.max(0, Math.min(1, day / D.floodDays));
+  var a = [44, 95, 138], b = [192, 68, 44];
+  return "rgb(" + a.map(function (v, i) {
+    return Math.round(v + (b[i] - v) * t);
+  }).join(",") + ")";
+}
+
+function draw(panel, joined, index) {
+  var step = joined.steps[index];
+  var slice = D.coast[step.slice];
+  var size = D.cellDegrees * D.scale;
+  var parts = ['<svg viewBox="0 0 ' + D.width + ' ' + D.height + '" role="img" '
+    + 'aria-label="' + panel.label + ' at ' + fmtDay(step.day) + '">'];
+  parts.push('<rect width="' + D.width + '" height="' + D.height
+    + '" fill="var(--sea)"/>');
+  for (var p = 0; p < slice.length; p++) {
+    parts.push('<path class="coast" d="' + slice[p] + '"/>');
+  }
+  var shown = 0;
+  for (var c = 0; c < joined.cells.length; c++) {
+    var cell = joined.cells[c];
+    if (cell.day > step.day + 1e-9) continue;
+    shown++;
+    var x = (cell.lng - D.view.west) * D.scale;
+    var y = (D.view.north - cell.lat - D.cellDegrees) * D.scale;
+    parts.push('<rect class="cell" x="' + x.toFixed(1) + '" y="' + y.toFixed(1)
+      + '" width="' + size.toFixed(1) + '" height="' + size.toFixed(1)
+      + '" fill="' + colour(cell.day) + '"'
+      + (cell.wide ? ' opacity="0.45"' : '')
+      + '><title>' + cell.taxon + " \u2014 " + fmtDay(cell.day) + ", "
+      + cell.secular + " Ma (" + (cell.period || "?") + "), " + cell.region
+      + ", " + cell.occurrences + " occurrence"
+      + (cell.occurrences === 1 ? "" : "s") + '</title></rect>');
+  }
+  parts.push("</svg>");
+
+  var top = Math.max.apply(null, panel.bins.map(function (b) { return b.buried; }));
+  var strip = panel.bins.map(function (bin) {
+    return '<div style="height:' + Math.max(2, 100 * bin.buried / top)
+      + '%" title="' + bin.lo + "\u2013" + bin.hi + " " + bin.unit + ": "
+      + bin.buried + ' cells"></div>';
+  }).join("");
+
+  return {
+    svg: parts.join(""), strip: strip,
+    readout: "<span>Step <b>" + (index + 1) + "</b> of " + joined.steps.length
+      + "</span><span><b>" + fmtDay(step.day) + "</b> of the Flood year</span>"
+      + "<span><b>" + step.secular + " Ma</b>"
+      + (step.period ? " \u00b7 " + step.period : "") + "</span>"
+      + "<span>coastline <b>" + step.sliceAge + " Ma</b></span>"
+      + "<span><b>" + shown + "</b> cells buried</span>"
+  };
+}
+
+function panelHtml(panel, i) {
+  return '<section class="panel" data-panel="' + i + '">'
+    + '<div class="panel-head"><h2>' + panel.label + "</h2>"
+    + '<span class="where">the Flood ends here at ' + panel.boundarySecular
+    + "</span></div>"
+    + '<div class="map-wrap" data-map="' + i + '"></div>'
+    + '<div class="controls"><button data-play="' + i + '">Play</button>'
+    + '<input type="range" min="0" max="0" value="0" data-slider="' + i
+    + '" aria-label="step through the Flood year"></div>'
+    + '<div class="readout" data-readout="' + i + '"></div>'
+    + '<div class="strip" data-strip="' + i + '"></div>'
+    + '<div class="strip-axis"><span>Flood onset</span>'
+    + "<span>cells first buried per bin</span><span>end of the year</span></div>"
+    + "</section>";
+}
+
+function regionHtml(panel) {
+  var rows = panel.regions.map(function (r) {
+    return '<tr class="' + (r.counted ? "" : "uncounted") + '"><td>' + r.region
+      + (r.counted ? "" : " \u00b7 too few") + "</td><td>" + r.cells
+      + "</td><td>" + r.first.toFixed(1) + "</td><td>"
+      + r.median.toFixed(1) + "</td></tr>";
+  }).join("");
+  return "<div><h3>" + panel.label + "</h3><table><thead><tr><th>Region</th>"
+    + "<th>Cells</th><th>First</th><th>Median</th></tr></thead><tbody>"
+    + rows + "</tbody></table></div>";
+}
+
+function signalNoise(panels) {
+  var widest = Math.max.apply(null, panels.map(function (p) {
+    return Math.max(p.spread, p.medianBracket);
+  }));
+  return panels.map(function (p) {
+    function row(kind, label, value) {
+      return '<div class="sn-row"><span class="lbl">' + label
+        + '</span><span class="sn-bar ' + kind + '" style="width:'
+        + (100 * value / widest).toFixed(1) + '%"></span>'
+        + '<span class="val">' + value.toFixed(2) + " days</span></div>";
+    }
+    return row("signal", p.label.replace(/ \(.*/, "") + ": order",
+               p.spread)
+      + row("noise", "\u00a0\u00a0\u00a0\u00a0dating bracket",
+            p.medianBracket);
+  }).join("");
+}
+
+function panelsFor(chronology) {
+  return D.panels.filter(function (p) { return p.chronology === chronology; });
+}
+
+function render() {
+  var panels = panelsFor(state.chronology);
+  document.getElementById("panels").innerHTML = panels.map(panelHtml).join("");
+  document.getElementById("regions").innerHTML = panels.map(regionHtml).join("");
+  document.getElementById("signal-noise").innerHTML = signalNoise(panels);
+
+  panels.forEach(function (panel, i) {
+    var joined = view(panel);
+    panel._joined = joined;
+    var slider = document.querySelector('[data-slider="' + i + '"]');
+    slider.max = joined.steps.length - 1;
+    if (state.step[i] === undefined || state.step[i] > slider.max) {
+      state.step[i] = joined.steps.length - 1;
+    }
+    slider.value = state.step[i];
+    slider.oninput = function () {
+      state.step[i] = Number(slider.value); paint(i);
+    };
+    document.querySelector('[data-play="' + i + '"]').onclick =
+      function () { toggle(i); };
+    paint(i);
+  });
+
+  var byBoundary = {};
+  panels.forEach(function (p) { byBoundary[p.boundary] = p; });
+  var kpg = byBoundary.kpg;
+  document.getElementById("sn-verdict").innerHTML =
+    "At the " + kpg.label.replace(/ \(.*/, "") + " contact the order spans <b>"
+    + kpg.spread.toFixed(2) + " days</b> against a <b>"
+    + kpg.medianBracket.toFixed(2) + "-day</b> median bracket \u2014 a ratio of <b>"
+    + kpg.ratio.toFixed(2) + "</b>. A pattern you cannot distinguish from its "
+    + "own error bars is not a pattern.";
+
+  var fills = {
+    spreadOnly: kpg.spread.toFixed(2) + " days",
+    bracketOnly: kpg.medianBracket.toFixed(2) + " days",
+    singleCell: D.singleCell
+  };
+  Object.keys(fills).forEach(function (key) {
+    var nodes = document.querySelectorAll('[data-fill="' + key + '"]');
+    for (var n = 0; n < nodes.length; n++) nodes[n].textContent = fills[key];
+  });
+
+  var first = panels[0];
+  var note = [first.chronologyLabel + ": the Flood ends "
+    + Math.round(first.floodEndAge).toLocaleString() + " years before present."];
+  if (first.provisional) {
+    note.push('<span class="provisional">Provisional \u2014 these figures are '
+      + "not settled, and the Masoretic set is the one to quote.</span>");
+  }
+  document.getElementById("chronology-note").innerHTML = note.join(" ");
+}
+
+function paint(i) {
+  var panel = panelsFor(state.chronology)[i];
+  var out = draw(panel, panel._joined, state.step[i]);
+  document.querySelector('[data-map="' + i + '"]').innerHTML = out.svg;
+  document.querySelector('[data-readout="' + i + '"]').innerHTML = out.readout;
+  document.querySelector('[data-strip="' + i + '"]').innerHTML = out.strip;
+}
+
+function toggle(i) {
+  var play = document.querySelector('[data-play="' + i + '"]');
+  if (state.timer[i]) {
+    clearInterval(state.timer[i]); state.timer[i] = null;
+    play.textContent = "Play"; return;
+  }
+  var total = panelsFor(state.chronology)[i]._joined.steps.length;
+  if (state.step[i] >= total - 1) state.step[i] = 0;
+  play.textContent = "Pause";
+  state.timer[i] = setInterval(function () {
+    state.step[i] += 1;
+    if (state.step[i] >= total - 1) {
+      state.step[i] = total - 1; paint(i); toggle(i); return;
+    }
+    var slider = document.querySelector('[data-slider="' + i + '"]');
+    if (slider) slider.value = state.step[i];
+    paint(i);
+  }, 140);
+}
+
+function buildToggle() {
+  var host = document.getElementById("chronology-toggle");
+  host.innerHTML = D.chronologies.map(function (e) {
+    return '<button data-chronology="' + e[0] + '" aria-pressed="'
+      + (e[0] === state.chronology) + '">' + e[1] + (e[2] ? " \u2020" : "")
+      + "</button>";
+  }).join("");
+  var buttons = host.querySelectorAll("button");
+  for (var i = 0; i < buttons.length; i++) {
+    buttons[i].onclick = function () {
+      var key = this.getAttribute("data-chronology");
+      if (key === state.chronology) return;
+      Object.keys(state.timer).forEach(function (k) {
+        if (state.timer[k]) { clearInterval(state.timer[k]); state.timer[k] = null; }
+      });
+      state.chronology = key; state.step = {};
+      for (var b = 0; b < buttons.length; b++) {
+        buttons[b].setAttribute("aria-pressed",
+          buttons[b].getAttribute("data-chronology") === key);
+      }
+      render();
+    };
+  }
+}
+
+fetch("data.json")
+  .then(function (r) {
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  })
+  .then(function (data) {
+    D = data;
+    state.chronology = D.chronologies[0][0];
+    buildToggle();
+    render();
+  })
+  .catch(function (error) {
+    document.getElementById("panels").innerHTML =
+      '<p class="note">Could not load data.json, so the maps are not drawn: '
+      + String(error) + "</p>";
+  });
+</script>
+</body>
+</html>
