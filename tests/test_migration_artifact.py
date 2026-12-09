@@ -74,7 +74,7 @@ def test_the_page_carries_no_build_timestamp():
     assert "no build timestamp" in text
     stamps = re.findall(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}", text)
     # The only timestamp is the dataset's own retrieval time.
-    assert set(stamps) == {"2026-12-09T01:01:28"}
+    assert set(stamps) == {"2026-12-09T01:16:55"}
 
 
 def test_build_writes_where_it_is_told(tmp_path):
@@ -175,18 +175,18 @@ def test_the_two_panels_are_different_objects(payload):
     """§2.4: K/Pg is a migration map, N/Q is 47% burial during the Flood."""
     kpg, nq = payload["panels"]
     assert (kpg["layout"], kpg["in_flood"]) == ("post_flood", 0)
-    assert (nq["layout"], nq["in_flood"]) == ("split", 533)
-    assert kpg["pairs"] == nq["pairs"] == 1005
+    assert (nq["layout"], nq["in_flood"]) == ("split", 540)
+    assert kpg["pairs"] == nq["pairs"] == 1082
     assert kpg["out_of_range"] == nq["out_of_range"] == 0
 
 
 def test_the_steps_are_the_distinct_instants(payload):
-    """§2.5: 76 steps, the largest filling 65 of the 443 cells."""
+    """§2.5: 81 steps, the largest filling 94 of the 513 cells."""
     for panel in payload["panels"]:
-        assert len(panel["steps"]) == 76
-        assert len(panel["cells"]) == 443
-        assert max(len(s["cells"]) for s in panel["steps"]) == 65
-        assert panel["steps"][-1]["occupied"] == 443
+        assert len(panel["steps"]) == 81
+        assert len(panel["cells"]) == 513
+        assert max(len(s["cells"]) for s in panel["steps"]) == 94
+        assert panel["steps"][-1]["occupied"] == 513
         ages = [s["age"] for s in panel["steps"]]
         assert ages == sorted(ages, reverse=True)
 
@@ -210,10 +210,10 @@ def test_the_region_tables_carry_the_cline(payload):
     """§2.7, the headline result."""
     kpg = payload["panels"][0]
     assert [r["region"] for r in kpg["regions"]] == ["AFR", "ASI", "EUR",
-                                                     "NOA"]
-    assert [r["cells"] for r in kpg["regions"]] == [66, 124, 110, 144]
-    assert [r["earliest"] for r in kpg["regions"]] == [4370.7, 4238.9,
-                                                       4145.2, 4089.1]
+                                                     "NOA", "SOA"]
+    assert [r["cells"] for r in kpg["regions"]] == [66, 124, 110, 144, 70]
+    assert [r["earliest"] for r in kpg["regions"]] == [4370.7, 4238.9, 4145.2,
+                                                       4089.1, 4057.6]
 
 
 def test_the_earliest_cells_are_african(payload):
@@ -230,11 +230,11 @@ def test_the_caveats_are_above_the_maps_not_below_them():
         'id="panels"')
     for claim in [
         "no migration rate is measured",
-        "There are 76 steps",
+        "There are 81 steps",
         "this map draws no arrows",
-        "South America is out of scope, not empty",
+        "Nothing is out of scope any more",
         "not rotated to any",
-        "307 of 443 cells have their",
+        "342 of 513 cells have their",
     ]:
         assert claim in text, claim
 
@@ -254,18 +254,18 @@ def test_the_page_says_the_cline_does_not_survive_nq():
     consequence of where the contact is placed, not a fact about fossils."""
     text = PAGE.read_text(encoding="utf-8")
     assert "The ordering survives only under K/Pg" in text
-    assert "281.6 years apart" in text
+    assert "313.1 years apart" in text
     assert "0.1 years apart" in text
     assert "37 days" in text
-    assert "215 of 443 cells are first" in text
+    assert "222 of 513 cells are first" in text
     assert "not a fact about the fossils" in text
 
 
 def test_the_two_panels_report_their_own_in_flood_cell_counts(payload):
     kpg, nq = payload["panels"]
     assert sum(1 for c in kpg["cells"] if c["in_flood"]) == 0
-    assert sum(1 for c in nq["cells"] if c["in_flood"]) == 215
-    assert sum(1 for s in nq["steps"] if s["in_flood"]) == 57
+    assert sum(1 for c in nq["cells"] if c["in_flood"]) == 222
+    assert sum(1 for s in nq["steps"] if s["in_flood"]) == 60
 
 
 def test_the_nq_leading_edges_are_a_tenth_of_a_year_apart(payload):
@@ -273,7 +273,7 @@ def test_the_nq_leading_edges_are_a_tenth_of_a_year_apart(payload):
     def spread(panel):
         ages = [r["earliest"] for r in panel["regions"]]
         return round(max(ages) - min(ages), 1)
-    assert spread(kpg) == 281.6
+    assert spread(kpg) == 313.1
     assert spread(nq) == 0.1
 
 
@@ -300,9 +300,49 @@ def test_a_step_carries_days_inside_the_flood_and_years_outside_it(payload):
     kpg, nq = payload["panels"]
     assert not [s for s in kpg["steps"] if s["in_flood"]]
     in_flood = [s for s in nq["steps"] if s["in_flood"]]
-    assert len(in_flood) == 57
+    assert len(in_flood) == 60
     assert in_flood[0]["flood_day"] == pytest.approx(60.54, abs=5e-3)
     assert in_flood[-1]["flood_day"] == pytest.approx(230.01, abs=5e-3)
     # Not the plan's 60.54-365.25: that is the in-Flood extent of every
     # arrival, while a frame is only a cell's *first* one, and no cell is
     # first occupied after day 230.
+
+
+def test_every_occupied_cell_falls_inside_the_drawn_frame(payload):
+    """The frame is hand-set, so widening the dataset can silently push cells
+    off the edge. South America did exactly that: it reaches shifted
+    longitude 322 against an east edge of 305, and sat on the south edge at
+    -42. A cell owns its south-west corner, so the cell's far corner is what
+    has to fit."""
+    view = payload["view"]
+    for panel in payload["panels"]:
+        for cell in panel["cells"]:
+            x = bp.shift(cell["lng"])
+            assert view["west"] <= x, (cell, "off the west edge")
+            assert x + 2.0 <= view["east"], (cell, "off the east edge")
+            assert view["south"] <= cell["lat"], (cell, "off the south edge")
+            assert cell["lat"] + 2.0 <= view["north"], (cell,
+                                                        "off the north edge")
+
+
+def test_the_frame_is_not_wastefully_larger_than_the_data():
+    """The other half of the previous test: a frame that grew and was never
+    trimmed wastes most of the image on empty ocean. Nothing here is precise
+    -- it just fails if someone doubles the extent and forgets."""
+    margin_x = (bp.VIEW["east"] - bp.VIEW["west"]) - (322.0 - -18.0 + 2.0)
+    margin_y = (bp.VIEW["north"] - bp.VIEW["south"]) - (74.0 - -42.0 + 2.0)
+    assert 0 < margin_x <= 40, margin_x
+    assert 0 < margin_y <= 40, margin_y
+
+
+def test_the_page_counts_its_own_regions(payload):
+    """The prose said "three", then "four", and each was wrong within a day
+    of being written. The count is spelled from the data now, so this pins
+    that it is and not what it currently says."""
+    # Normalised: the generated HTML wraps, so the phrase spans a newline.
+    text = " ".join(PAGE.read_text(encoding="utf-8").split())
+    n = len(payload["panels"][0]["regions"])
+    word = {3: "three", 4: "four", 5: "five"}[n]
+    assert f"the {word} leading edges are" in text
+    for wrong in {"three", "four", "five"} - {word}:
+        assert f"the {wrong} leading edges are" not in text

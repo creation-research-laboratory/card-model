@@ -51,11 +51,11 @@ plan's §2 and the counts pinned in `tests/test_fetch_pbdb_occurrences.py`:
 python analysis/tools/fetch_pbdb_occurrences.py proboscidea
 ```
 
-A variant that is not checked in — South America added, or every coordinate
+A variant that is not checked in — a narrower scope, or every coordinate
 basis kept — goes to `--out` with its own snapshot beside it:
 
 ```bash
-python analysis/tools/fetch_pbdb_occurrences.py proboscidea --continents AFR,ASI,EUR,NOA,SOA --out /tmp/proboscidea-soa.json
+python analysis/tools/fetch_pbdb_occurrences.py proboscidea --basis-excluded '' --out /tmp/proboscidea-all-basis.json
 ```
 
 ## Two things to know before using the data
@@ -66,15 +66,16 @@ occurrences, and an empty bat homonym. A `base_name=` query returns the
 insects. The spec therefore takes an id, and the tool checks that the id
 resolves to the name and class the spec claims.
 
-**The dataset is filtered, and the filter is recorded, not implied.** Of 3,969
-occurrences on the four continents, 2,366 are kept. The rest are dropped for
+**The dataset is filtered, and the filter is recorded, not implied.** Of 4,370
+occurrences on the five continents, 2,538 are kept. The rest are dropped for
 reasons the file lists in `filtering.dropped`. The two choices worth arguing
 about are in the spec where you can see them: `basis_excluded: ["P"]` drops
 coordinates derived from a political unit but keeps the 653 rows where PBDB
 recorded no basis at all, because 533 of those are African and dropping them
 would cut Africa from 671 occurrences to 138. (Europe states a basis for all
-but 53 of its 716 species-rank rows, so this choice is really a choice about
-whether the oldest part of the record is admissible.) `review` names what needs a
+but 53 of its 716 species-rank rows and South America for all but 16, so this
+choice is really a choice about whether the oldest part of the record is
+admissible.) `review` names what needs a
 person, including the one occurrence whose coordinates fell outside its own
 continent.
 

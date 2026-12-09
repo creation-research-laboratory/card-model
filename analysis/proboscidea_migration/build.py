@@ -64,9 +64,11 @@ BOUNDARIES = ("kpg", "nq")
 #: that Beringia is in the middle instead of torn across the two edges.
 SHIFT_MERIDIAN = -30.0
 
-#: Drawn extent in the shifted frame, with a little margin on the data's
-#: own -18..298 by -36..74 (plan section 5.3).
-VIEW = {"west": -25.0, "east": 305.0, "south": -42.0, "north": 80.0}
+#: Drawn extent in the shifted frame, with a little margin on the data's own
+#: -18..322 by -42..74 (plan section 5.3; South America pushed the east edge
+#: out from 305 and the south edge down from -42, where a cell sat exactly on
+#: the boundary).
+VIEW = {"west": -25.0, "east": 332.0, "south": -48.0, "north": 80.0}
 
 #: Pixels per degree.
 SCALE = 2.6
@@ -281,13 +283,14 @@ def render(panels: Sequence[Dict[str, Any]], dataset, land: Dict[str, Any],
         "regions": {"AFR": "Africa",
                     "ASI": "Asia (PBDB, incl. Arabia)",
                     "EUR": "Europe (PBDB, incl. European Russia)",
-                    "NOA": "North America (PBDB, incl. Central America)"},
+                    "NOA": "North America (PBDB, incl. Central America)",
+                    "SOA": "South America"},
     }
     data = json.dumps(payload, separators=(",", ":"), sort_keys=False)
     first = panels[0]
 
     # The comparison the artifact exists to make, measured rather than
-    # asserted: how far apart the three regions' leading edges are under each
+    # asserted: how far apart the regions' leading edges are under each
     # calibration. At N/Q the spread collapses into the Flood year, so the
     # ordering survives in name only.
     def spread(panel: Dict[str, Any]) -> float:
@@ -309,6 +312,11 @@ def render(panels: Sequence[Dict[str, Any]], dataset, land: Dict[str, Any],
                     if c["bracket"] is not None)
     median_bracket = round(widths[len(widths) // 2]) if widths else 0
     window_years = round(first["oldest"] - first["youngest"])
+    # Spelled from the data: this said "three", then "four", and was wrong
+    # within a day each time.
+    n_regions = len(first["regions"])
+    count_word = {2: "two", 3: "three", 4: "four", 5: "five",
+                  6: "six"}.get(n_regions, str(n_regions))
 
     def esc(value: Any) -> str:
         return html.escape(str(value), quote=True)
@@ -387,9 +395,9 @@ footer code {{ font-size: .95em; }}
 </style>
 <main>
 <h1>{esc(TITLE)}</h1>
-<p class="sub">Proboscidea occurrences from Africa, Asia, Europe and North
-America, gridded into 2&deg; cells and mapped through the CARD model at two
-post-Flood contacts.</p>
+<p class="sub">Every Proboscidea occurrence in the Paleobiology Database that
+carries a continent, gridded into 2&deg; cells and mapped through the CARD
+model at two post-Flood contacts.</p>
 
 <p>Each cell is coloured by when a proboscidean first appears in it, under an
 assumed calibration. The left panel sets the post-Flood contact at the
@@ -421,15 +429,17 @@ window, and the widest is 3,724. (Over all
 reports, the median is 251.) Either way it is comparable to the gaps between
 regions below. Cells whose bracket exceeds a quarter of the window are
 hatched.</li>
-<li><b>No route is drawn, but the taxa now support one.</b> Adding Europe
-changed this. Over Africa, Asia and North America alone, eight species
-occurred on two continents and <em>none on three</em> &mdash; the aggregate
-ordering had no taxon-level corroboration at all. With Europe, 22 species span
-two or more continents and six span three, among them <em>Mammuthus
-primigenius</em> across Asia, Europe and North America. Europe is the
-connective tissue: 12 of the 22 are Asia&ndash;Europe pairs. Still, only 8 of
-the 22 follow the aggregate order, no occupied cell lies in the 28&deg; of the
-Bering strip, and this map draws no arrows.</li>
+<li><b>No route is drawn, but both crossings have taxa behind them.</b> This
+is what widening the scope changed. Over Africa, Asia and North America
+alone, eight species occurred on two continents and <em>none on three</em>
+&mdash; the aggregate ordering had no taxon-level corroboration whatever. Now
+25 species span two or more continents and six span three. Both long steps
+the ordering implies are carried by named taxa: <em>Mammuthus primigenius</em>
+occurs in Asia, Europe and North America, and three gomphothere species
+(<em>Cuvieronius hyodon</em>, <em>C. tropicus</em>, <em>Mastotherium
+hyodon</em>) occur in both Americas. Against that: 12 of the 25 are merely
+Asia&ndash;Europe pairs across a shared land border, no occupied cell lies in
+the 28&deg; of the Bering strip, and this map draws no arrows.</li>
 <li><b>Most of these colours are set by one fossil.</b>
 {esc(single_arrival_cells)} of {esc(len(first["cells"]))} cells have their
 first arrival &mdash; the thing the colour shows &mdash; resting on a single
@@ -437,10 +447,12 @@ occurrence, and 96 of 202 species never leave one cell. Sampling is not
 uniform either: the dense North American band is partly a map of where people
 have collected, and 533 of Africa's 679 species-rank records carry no stated
 coordinate basis, against 53 of Europe's 716.</li>
-<li><b>South America is out of scope, not empty.</b> Europe was added on
-2026-12-08; South America, where gomphotheres reached, is still absent, as are
-Australia and Antarctica (which hold no proboscideans). A blank region on this
-map may mean either.</li>
+<li><b>Nothing is out of scope any more, so a blank region is a real
+absence.</b> All five PBDB continents holding proboscideans are here; the
+only records excluded for geography are five that carry no continent code at
+all. That was not true of earlier versions of this page, and it is what makes
+the empty Bering strip worth remarking on rather than an artefact of what was
+fetched.</li>
 <li><b>The geography is modern.</b> Coordinates are not rotated to any
 paleogeographic reconstruction. That is weakest in the right panel, whose
 in-Flood arrivals fall in the one interval a catastrophic-plate-tectonics
@@ -456,13 +468,17 @@ not the median.</b> Across the filter pools measured for this dataset the
 leading edge is stable for Africa and Asia and moves 36 years for North
 America, while the medians move by up to a factor of six &mdash; and with
 Europe in, the median column is not even monotone: Europe's median cell is the
-oldest of the four, older than Asia's, because its occupied cells are dense
-and uniformly well dated rather than spread across the whole window. The
-leading edges are monotone, in the order biogeography expects, with Europe
-between Asia and North America.</p>
+oldest of the {esc(count_word)}, older than Asia's, because its occupied
+cells are dense and uniformly well dated rather than spread across the whole
+window. The leading edges are monotone, in the order biogeography expects:
+Europe between Asia and North America, and South America last, which is where
+the Great American Biotic Interchange puts it. Each of those two was added
+after the ordering had been measured without it, and each landed where it
+should have.</p>
 
-<p><b>The ordering survives only under K/Pg.</b> At the K/Pg contact the four
-leading edges are {esc(round(spreads[0], 1))} years apart, Africa first. At
+<p><b>The ordering survives only under K/Pg.</b> At the K/Pg contact the
+{esc(count_word)} leading edges are {esc(round(spreads[0], 1))} years apart,
+Africa first. At
 N/Q they are {esc(round(spreads[1], 1))} years apart &mdash; about
 {esc(round(spreads[1] * 365.25))} days &mdash; because
 {esc(in_flood_cells[1])} of {esc(len(panels[1]['cells']))} cells are first

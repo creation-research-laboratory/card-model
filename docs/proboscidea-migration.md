@@ -7,7 +7,7 @@ The question: if the CARD calibration is taken at face value, when does
 *Proboscidea* — elephants and their extinct relatives — first appear in each
 part of the world? The method is Kurt Wise's NLSSS convention of treating a
 2° cell as "local", applied to every proboscidean occurrence the Paleobiology
-Database holds for Africa, Asia, Europe and North America.
+Database holds — all five continents the clade reached.
 
 **The answer depends on where you put the post-Flood contact**, and that turns
 out to be the result worth reporting. The full artifact is
@@ -40,15 +40,17 @@ print(f"regions {dataset.labels}, cells of {dataset.cell_degrees:g} degrees")
 ```
 
 ```text
-2366 occurrences, 202 species
-regions ('AFR', 'ASI', 'EUR', 'NOA'), cells of 2 degrees
+2538 occurrences, 203 species
+regions ('AFR', 'ASI', 'EUR', 'NOA', 'SOA'), cells of 2 degrees
 ```
 
-Those 2,366 are what survives `analysis/tools/fetch_pbdb_occurrences.py` from
-the 3,969 PBDB holds for the four continents: 1,344 are dropped because the
-accepted name is not at species rank, 258 because the coordinates are derived
+Those 2,538 are what survives `analysis/tools/fetch_pbdb_occurrences.py` from
+the 4,370 PBDB holds for the five continents: 1,570 are dropped because the
+accepted name is not at species rank, 261 because the coordinates are derived
 from a political unit, and one because its coordinates fall outside the
-continent PBDB files it under.
+continent PBDB files it under. Only five Proboscidea occurrences in the whole
+database are excluded for geography, and those carry no continent code at
+all.
 
 The 2° resolution the method calls for is not a filter — every PBDB record is
 at degree precision or better. **The filter that matters is the coordinate
@@ -56,9 +58,9 @@ basis**, and it nearly decides whether Africa is on the map at all: 533 of
 Africa's 679 species-rank rows state no basis, so dropping unknown-basis rows
 along with political-unit ones would cut Africa from 671 occurrences to 138.
 The dataset keeps them and records the choice. Africa is alone in this —
-Europe states a basis for all but 53 of its 716 species-rank rows — so the
-choice is really a choice about whether the oldest part of the record is
-admissible.
+Europe states a basis for all but 53 of its 716 species-rank rows, South
+America for all but 16 — so the choice is really a choice about whether the
+oldest part of the record is admissible.
 
 ## Gridding
 
@@ -80,7 +82,7 @@ print(f"  first appearance bracketed {busiest.fad_early:,.0f} to "
 ```
 
 ```text
-1005 (taxon, cell) pairs in 443 cells
+1082 (taxon, cell) pairs in 513 cells
 txn:133588@4_36  (Palaeoloxodon recki)
   first appearance bracketed 5,333,000 to 2,580,000 years, from 146 occurrences
 ```
@@ -131,18 +133,18 @@ for label, secular_age in [("K/Pg", 66e6), ("N/Q", 2.58e6)]:
 ```
 
 ```text
-K/Pg: 76 distinct arrival instants, largest fills 65 cells, 0 cells first occupied inside the Flood
-N/Q: 76 distinct arrival instants, largest fills 65 cells, 215 cells first occupied inside the Flood
+K/Pg: 81 distinct arrival instants, largest fills 94 cells, 0 cells first occupied inside the Flood
+N/Q: 81 distinct arrival instants, largest fills 94 cells, 222 cells first occupied inside the Flood
 ```
 
-**76 steps, not 1,005.** The mapping is monotone, so the number of distinct
+**81 steps, not 1,082.** The mapping is monotone, so the number of distinct
 instants is a property of the record and not of the calibration — it is the
-same under both. The occurrences behind those 443 cells share stratigraphic
-bins, and 915 of the 1,005 pairs are tied with at least four others. Adding
-Europe made this worse rather than better: 330 more pairs bought 21 more
-instants. An animation that interpolates between these instants would assert
-a resolution the data does not have; the artifact steps through them
-instead.
+same under both. The occurrences behind those 513 cells share stratigraphic
+bins, and 984 of the 1,082 pairs are tied with at least four others. Every
+continent added made this worse rather than better: Europe bought 21 more
+instants for 330 more pairs, South America 4 for 77. An animation that
+interpolates between these instants would assert a resolution the data does
+not have; the artifact steps through them instead.
 
 ## The result
 
@@ -167,18 +169,25 @@ K/Pg:
   ASI  124 cells   earliest  4238.9 BP   median  3761.4 BP
   EUR  110 cells   earliest  4145.2 BP   median  3919.2 BP
   NOA  144 cells   earliest  4089.1 BP   median  3580.1 BP
-  leading edges span 281.6 years
+  SOA   70 cells   earliest  4057.6 BP   median  3580.1 BP
+  leading edges span 313.1 years
 N/Q:
   AFR   66 cells   earliest  4399.8 BP   median  4399.6 BP
   ASI  124 cells   earliest  4399.8 BP   median  4399.5 BP
   EUR  110 cells   earliest  4399.7 BP   median  4399.6 BP
   NOA  144 cells   earliest  4399.7 BP   median  4172.2 BP
+  SOA   70 cells   earliest  4399.7 BP   median  4172.2 BP
   leading edges span 0.1 years
 ```
 
-Under **K/Pg** the *leading edge* is monotone, in the biogeographically
-expected order, with Europe falling between Asia and North America: Asia 131.8
-years after Africa, Europe 93.7 after Asia, North America 56.1 after Europe.
+Under **K/Pg** the *leading edge* is monotone across all five regions, in the
+biogeographically expected order: Asia 131.8 years after Africa, Europe 93.7
+after Asia, North America 56.1 after Europe, South America 31.5 after that —
+313.1 years end to end. Each continent added fell where it should have, which
+is the closest thing here to an out-of-sample check: Europe between Asia and
+North America, and South America last, which is where the Great American
+Biotic Interchange puts it.
+
 Eleven of the twelve earliest-occupied cells are African; the twelfth is Oman,
 and it is the whole of Asia's leading edge — so the Africa→Asia step is, in
 its earliest instance, a crossing into Arabia.
@@ -186,12 +195,13 @@ its earliest instance, a crossing into Arabia.
 The *median* column is not monotone, and that is why the leading edge is the
 figure to report. Europe's median cell (3,919.2 BP) is the oldest of the four,
 older than Asia's, because Europe's 110 occupied cells are dense and uniformly
-well dated rather than strung out across the whole window. A median is a
-statement about sampling density as much as about timing.
+well dated rather than strung out across the whole window. South America's
+median ties North America's exactly, both falling in one stratigraphic bin. A
+median is a statement about sampling density as much as about timing.
 
-Under **N/Q** the same four numbers are 0.1 years apart, about 37 days,
-because 215 of the 443 cells are first occupied *inside the Flood year*,
-Africa's, Asia's and Europe's leading edges among them. Africa still comes first by the
+Under **N/Q** the same five numbers are 0.1 years apart, about 37 days,
+because 222 of the 513 cells are first occupied *inside the Flood year*, and
+every region's leading edge is among them. Africa still comes first by the
 arithmetic. But a 37-day lead inside a year of global deposition is not a
 migration signal, and the median African and Asian cells are inside the Flood
 as well.
@@ -208,26 +218,28 @@ A few figures bound what any of this can mean:
 - **The bracket on a single arrival is a seventh of the axis, at best.** The
   median *(taxon, cell)* bracket is 251 young-earth years on a 2,021-year
   window, the 90th percentile is 1,174, and the widest is 3,724. Measured per
-  *cell* — which is what the map draws — the median is 305. All of those are
+  *cell* — which is what the map draws — the median is 377. All of those are
   comparable to the differences between regions above, and the tail dwarfs
   them. Read the ordering, not the spacing.
-- **Most of the map is one fossil deep.** 307 of the 443 cells have their
-  first arrival resting on a single occurrence, and 96 of the 202 species
+- **Most of the map is one fossil deep.** 342 of the 513 cells have their
+  first arrival resting on a single occurrence, and 95 of the 203 species
   never leave one cell.
-- **No route is drawn, but the taxa now support one.** This is what Europe
-  changed. Over the three-continent dataset, eight species occurred on two
-  continents and *none on three*, so the aggregate ordering had no
-  taxon-level corroboration at all. With Europe, 22 species span two or more
-  continents and six span three — including *Mammuthus primigenius* across
-  Asia, Europe and North America, the one species that genuinely carries the
-  Beringian link. Twelve of the 22 are Asia–Europe pairs, which is the shape
-  a shared land border produces. Against that: only 8 of the 22 follow the
-  aggregate order, and no occupied cell lies in the 28° of longitude between
-  the easternmost Asian cell and the westernmost North American one.
+- **No route is drawn, but both crossings have taxa behind them.** This is
+  what widening the scope changed. Over Africa, Asia and North America alone,
+  eight species occurred on two continents and *none on three*, so the
+  aggregate ordering had no taxon-level corroboration at all. Now 25 species
+  span two or more continents and six span three, and the two long steps the
+  ordering implies are each carried by named taxa: *Mammuthus primigenius*
+  occurs in Asia, Europe and North America, and three gomphothere species
+  (*Cuvieronius hyodon*, *C. tropicus*, *Mastotherium hyodon*) occur in both
+  Americas. Against that: 12 of the 25 are merely Asia–Europe pairs across a
+  shared land border, and no occupied cell lies in the 28° of longitude
+  between the easternmost Asian cell and the westernmost North American one.
 - **Sampling is not uniform.** The dense North American band is partly a map
   of where people have collected.
-- **South America is out of scope, not empty**, and gomphotheres reached it.
-  A blank region on the map may mean "no proboscideans" or "not fetched".
+- **Nothing is out of scope now**, so a blank region is a real absence. All
+  five PBDB continents holding proboscideans are in; the only records left
+  out for geography are five that carry no continent code.
 - **Cells are equal-angle, not equal-area** — about 222 km wide at the equator
   and 58 km at 75° — so cell counts are not comparable across latitude.
 - **Coordinates are modern**, not rotated to any paleogeographic
