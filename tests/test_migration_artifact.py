@@ -384,3 +384,74 @@ def test_the_page_does_not_narrate_its_own_revisions():
         "was not true of earlier",
     ]:
         assert phrase not in text, phrase
+
+
+# ------------------------------------------------------------- the epochs
+
+@pytest.mark.parametrize("ma, expected", [
+    (70.0, None),           # older than the chart reaches
+    (66.0, "Paleocene"),
+    (59.24, "Paleocene"),   # the dataset's oldest occurrence
+    (56.0, "Eocene"),       # a boundary age is the base of the younger unit
+    (33.9, "Oligocene"),
+    (23.03, "Miocene"),
+    (13.32, "Miocene"),
+    (5.333, "Pliocene"),
+    (2.58, "Pleistocene"),
+    (0.0117, "Holocene"),
+    (0.0, "Holocene"),
+])
+def test_an_age_lands_in_the_epoch_the_chart_gives_it(ma, expected):
+    assert bp.epoch_for(ma * 1e6) == expected
+
+
+def test_the_epochs_tile_the_cenozoic_without_a_gap_or_an_overlap():
+    tops = [top for _, _, top in bp.EPOCHS]
+    bases = [base for _, base, _ in bp.EPOCHS]
+    assert tops[:-1] == bases[1:], "an epoch's top is the next one's base"
+    assert bases == sorted(bases, reverse=True)
+    assert tops[-1] == 0.0
+
+
+def test_every_step_names_its_epoch(payload):
+    """What the animation shows besides a number: 13.32 Ma means nothing to
+    most readers and "Miocene" does."""
+    for panel in payload["panels"]:
+        assert all(s["epoch"] for s in panel["steps"])
+        assert all(c["epoch"] for c in panel["cells"])
+
+
+def test_the_epoch_runs_forward_through_the_animation(payload):
+    """It never flickers back. The steps are ordered oldest-first by secular
+    age and the epoch is a function of that age, so the label is monotone --
+    which is what makes it readable during playback rather than noise."""
+    order = [name for name, _, _ in bp.EPOCHS]
+    for panel in payload["panels"]:
+        ranks = [order.index(s["epoch"]) for s in panel["steps"]]
+        assert ranks == sorted(ranks), panel["key"]
+
+    kpg = payload["panels"][0]
+    seen = []
+    for step in kpg["steps"]:
+        if not seen or seen[-1] != step["epoch"]:
+            seen.append(step["epoch"])
+    assert seen == ["Paleocene", "Eocene", "Oligocene", "Miocene",
+                    "Pliocene", "Pleistocene", "Holocene"]
+
+
+def test_the_epoch_is_the_same_under_both_calibrations(payload):
+    """It is a secular fact, read off the occurrence's own age, so the
+    calibration cannot move it. If these ever differ, an epoch is being
+    derived from a young-earth date by mistake."""
+    kpg, nq = payload["panels"]
+    assert [s["epoch"] for s in kpg["steps"]] == [s["epoch"]
+                                                  for s in nq["steps"]]
+
+
+def test_the_page_has_the_search_tag_the_server_asks_for():
+    text = PAGE.read_text(encoding="utf-8")
+    match = re.search(r'<meta name="claude:search" content="([^"]+)">', text)
+    assert match, "the claude:search tag is missing"
+    assert len(match.group(1)) < 600
+    assert "\n" not in match.group(1)
+    assert text.index("<title>") < text.index('name="claude:search"')
