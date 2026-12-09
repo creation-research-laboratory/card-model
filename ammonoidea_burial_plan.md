@@ -148,10 +148,26 @@ PBDB's `scotese`. That is the matched pair, and it is the only one of the
 three that covers the whole ammonoid range: Seton 2012 starts at 200 Ma, and
 PBDB's `gplates` is Phanerozoic but has no exact GWS counterpart.
 
-**Recommendation: fetch points with `pgm=scotese` and coastlines from GWS
-`paleomap`.** Record both in the dataset's provenance so the pairing is
-visible, and assert it in a test — a future refetch that silently changed one
-would be hard to see on a map and impossible to see in a diff.
+**Superseded during phase A — the pairing was not close enough.** The plan
+recommended PBDB `pgm=scotese` for points and GWS `paleomap` for coastlines,
+both being PALEOMAP. Measured against each other on the same modern point at
+the same age, they agree well in Africa (0.05°–1.93° of arc over twelve
+Devonian-to-Cretaceous localities) and **disagree by 8–10° on the Australian
+plate** — four to five 2° cells, the difference between a fossil on a shelf
+and a fossil in open ocean. Same published model, different versions.
+
+**What was built instead: both from the GPlates Web Service.** Occurrences
+come from PBDB, but their positions are reconstructed by GWS `paleomap`, the
+same service and model as the coastlines, so the pairing is exact by
+construction rather than approximate. GWS takes 5,000 points in one POST
+(~7 s) and the whole clade is 14,285 distinct locality-age pairs over 316
+requests, so this costs little.
+
+PBDB's own `scotese` answer is still requested, and the dataset's
+`paleomodel.pbdb_crosscheck` records the median and maximum separation from
+the position used. That keeps the reason for the choice in the data rather
+than only in this document, and a test asserts the occurrence dataset and the
+coastline dataset name the same model, service and anchor plate.
 
 ### 2.6 A paleo-grid changes what a cell is *(measured)*
 
@@ -364,11 +380,9 @@ against the NLSSS convention); or a stratigraphic subsample. I do not
 recommend any of them — they trade the artifact's main virtue, completeness,
 for repository size — but the choice is yours.
 
-**8.4 Which paleomodel?** §2.5 recommends Scotese for both points and
-coastlines, because it is the only matched pair covering 419 Ma. PBDB's
-default is `gplates`. Happy to use `gplates` points instead if you prefer
-PBDB's default, but then the coastlines have no exact counterpart and I would
-want to say so on the page.
+**8.4 Which paleomodel? — ANSWERED: Scotese.** Carried out as PALEOMAP
+(`paleomap`) for both, but from one service rather than two; see §2.5 for the
+measurement that forced the change and what was built in its place.
 
 **8.5 How many coastline slices, and where?** Twelve at ~30 Myr is the
 default (§2.7). Alternatives: one per period boundary (7, cheaper, lumpier),
@@ -400,6 +414,8 @@ data files' provenance as well as on the page.
 | 94,705 occurrences make the page or the repo unusable | the page carries cells and steps, not occurrences (§2.6 suggests a few thousand cells); repo size is §8.2, decided before phase A ends |
 | GWS unavailable or its licence forbids redistribution | §8.6; fall back to a published coastline set, or to a static modern coastline with the paleo-points drawn on a plain graticule |
 | The §2.2 global figures are extrapolated from 8% | phase A stops to re-measure before anything is built |
+| Continent boxes tuned for a tropical clade drop Arctic and island localities | **found in phase A**: 1,029 occurrences were dropped as "outside their continent" — 986 Greenland (North American, but at 14°W, past a −52°E bound), 692 Svalbard (European, but past 72°N), the Chatham Islands (across the antimeridian), South Georgia, Cape Verde. The boxes are widened on that evidence and now support a wrapped longitude range |
+| A fetch of this size loses everything to one transient 502 | **happened twice in phase A**, costing 75 MB each time. The snapshot is now written before the conversion runs, requests retry with backoff, and `--resume` reuses any response whose request is unchanged |
 | Paleo-cells are so numerous the map is confetti | measured in phase A; if so, 5° cells for the map with 2° kept for the CSV, stated plainly |
 | Reader takes a burial map for a range map | §5.3's first caveat, and the page never uses the word "arrival" |
 | `forward_age`/`inverse_age` called without `present_time` | **bit me while writing this plan.** The default is the *default* chronology's `AGE_OF_EARTH` (6056), so under the Septuagint (7500) every ammonoid age silently collapses onto one wrong value. `card.ranges` passes `chronology.present_date` correctly; any new code in `analysis/` must too, and a test should assert the four calibrations reproduce their own anchors |
