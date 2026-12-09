@@ -23,11 +23,22 @@ p { margin: .6rem 0; max-width: 46rem; }
 .sub { color: var(--muted); margin-top: 0; }
 .caveat {
   background: var(--warn-bg); border: 1px solid var(--warn-rule);
-  border-radius: 4px; padding: 1rem 1.25rem; margin: 1.5rem 0; max-width: 54rem;
+  border-radius: 4px; padding: .6rem 1.25rem; margin: 2rem 0;
+  max-width: 54rem;
 }
-.caveat h3 { margin-bottom: .4rem; }
+.caveat > summary {
+  cursor: pointer; font-weight: bold; padding: .3rem 0;
+}
+.caveat > summary:hover { color: var(--flood); }
+.caveat[open] { padding-bottom: 1rem; }
+.caveat[open] > summary { margin-bottom: .4rem; }
 .caveat ul { margin: .4rem 0 0; padding-left: 1.1rem; }
 .caveat li { margin: .35rem 0; }
+.jump {
+  font-size: .92rem; border-left: 3px solid var(--warn-rule);
+  padding-left: .8rem; color: var(--muted); margin: 1.2rem 0 1.6rem;
+}
+.jump a { color: inherit; }
 .panels { display: grid; gap: 1.75rem; grid-template-columns: 1fr; }
 @media (min-width: 1100px) { .panels { grid-template-columns: 1fr 1fr; } }
 .panel {
@@ -85,8 +96,41 @@ Flood, and at N/Q 540 of
 1082 fall <em>inside the Flood year</em>, where an
 arrival is a burial event and not a migration.</p>
 
-<div class="caveat">
-<h3>What this does and does not show</h3>
+<p class="jump">Before drawing anything from these maps, read <a
+href="#caveats">what this does and does not show</a> &mdash; seven things
+that bound what the pictures can mean.</p>
+
+<div class="panels" id="panels"></div>
+
+<h2>First arrival by region</h2>
+<p>Each cell counted once, at its earliest arrival. <b>Read the leading edge,
+not the median.</b> Vary the coordinate filter and the leading edge barely
+moves &mdash; it is identical for Africa and Asia and shifts 36 years for
+North America &mdash; while the medians move by as much as a factor of six.
+The median column is not even monotone here: Europe's is the oldest of the
+five, older than Asia's, because its occupied cells are dense
+and uniformly well dated rather than spread across the whole window, so it
+measures sampling as much as timing. The leading edges are monotone, in the
+order biogeography expects &mdash; Europe between Asia and North America,
+South America last, which is where the Great American Biotic Interchange
+puts it.</p>
+
+<p><b>The ordering survives only under K/Pg.</b> At the K/Pg contact the
+five leading edges are 313.1 years apart,
+Africa first. At
+N/Q they are 0.1 years apart &mdash; about
+37 days &mdash; because
+222 of 513 cells are first
+occupied <em>during the Flood year</em>, Africa's and Asia's leading edges
+among them. Africa still comes first by the arithmetic, but a
+37-day lead inside a year of global deposition
+is not a migration signal, and the median African and Asian cells are inside
+the Flood too.</p>
+
+<div id="regions"></div>
+
+<details class="caveat" id="caveats">
+<summary>What this does and does not show &mdash; seven things to read first</summary>
 <ul>
 <li><b>The compression is imposed, not inferred.</b> The calibration is fitted
 to radiometric date pairs; the occurrences are then mapped through it. Nothing
@@ -106,68 +150,33 @@ window, and the widest is 3,724. (Over all
 reports, the median is 251.) Either way it is comparable to the gaps between
 regions below. Cells whose bracket exceeds a quarter of the window are
 hatched.</li>
-<li><b>No route is drawn, but both crossings have taxa behind them.</b> This
-is what widening the scope changed. Over Africa, Asia and North America
-alone, eight species occurred on two continents and <em>none on three</em>
-&mdash; the aggregate ordering had no taxon-level corroboration whatever. Now
-25 species span two or more continents and six span three. Both long steps
-the ordering implies are carried by named taxa: <em>Mammuthus primigenius</em>
-occurs in Asia, Europe and North America, and three gomphothere species
-(<em>Cuvieronius hyodon</em>, <em>C. tropicus</em>, <em>Mastotherium
-hyodon</em>) occur in both Americas. Against that: 12 of the 25 are merely
-Asia&ndash;Europe pairs across a shared land border, no occupied cell lies in
-the 28&deg; of the Bering strip, and this map draws no arrows.</li>
+<li><b>No route is drawn, though both crossings have taxa behind them.</b>
+Twenty-five species occur on two or more continents and six on three. The two
+long steps the ordering implies are each carried by named taxa:
+<em>Mammuthus primigenius</em> occurs in Asia, Europe and North America, and
+three gomphothere species (<em>Cuvieronius hyodon</em>, <em>C. tropicus</em>,
+<em>Mastotherium hyodon</em>) occur in both Americas. Against that, 12 of the
+25 are merely Asia&ndash;Europe pairs across a shared land border, and no
+occupied cell lies in the 28&deg; of the Bering strip. This map draws no
+arrows.</li>
 <li><b>Most of these colours are set by one fossil.</b>
 342 of 513 cells have their
 first arrival &mdash; the thing the colour shows &mdash; resting on a single
-occurrence, and 96 of 202 species never leave one cell. Sampling is not
+occurrence, and 95 of 203 species never leave one cell. Sampling is not
 uniform either: the dense North American band is partly a map of where people
 have collected, and 533 of Africa's 679 species-rank records carry no stated
 coordinate basis, against 53 of Europe's 716.</li>
-<li><b>Nothing is out of scope any more, so a blank region is a real
-absence.</b> All five PBDB continents holding proboscideans are here; the
-only records excluded for geography are five that carry no continent code at
-all. That was not true of earlier versions of this page, and it is what makes
-the empty Bering strip worth remarking on rather than an artefact of what was
-fetched.</li>
+<li><b>A blank region is a real absence.</b> All five PBDB continents
+holding proboscideans are drawn; the only records excluded for geography are
+five that carry no continent code at all. So the empty Bering strip is
+something the record does not contain, not something this page did not
+fetch.</li>
 <li><b>The geography is modern.</b> Coordinates are not rotated to any
 paleogeographic reconstruction. That is weakest in the right panel, whose
 in-Flood arrivals fall in the one interval a catastrophic-plate-tectonics
 account puts large continental motion in.</li>
 </ul>
-</div>
-
-<div class="panels" id="panels"></div>
-
-<h2>First arrival by region</h2>
-<p>Each cell counted once, at its earliest arrival. <b>Read the leading edge,
-not the median.</b> Across the filter pools measured for this dataset the
-leading edge is stable for Africa and Asia and moves 36 years for North
-America, while the medians move by up to a factor of six &mdash; and with
-Europe in, the median column is not even monotone: Europe's median cell is the
-oldest of the five, older than Asia's, because its occupied
-cells are dense and uniformly well dated rather than spread across the whole
-window. The leading edges are monotone, in the order biogeography expects:
-Europe between Asia and North America, and South America last, which is where
-the Great American Biotic Interchange puts it. Each of those two was added
-after the ordering had been measured without it, and each landed where it
-should have.</p>
-
-<p><b>The ordering survives only under K/Pg.</b> At the K/Pg contact the
-five leading edges are 313.1 years apart,
-Africa first. At
-N/Q they are 0.1 years apart &mdash; about
-37 days &mdash; because
-222 of 513 cells are first
-occupied <em>during the Flood year</em>, Africa's and Asia's leading edges
-among them. Africa still comes first by the arithmetic, but a
-37-day lead inside a year of global deposition
-is not a migration signal, and the median African and Asian cells are inside
-the Flood too. Whether this dataset shows a clade spreading out of Africa or a
-clade being buried is not a fact about the fossils; it is a consequence of
-where the post-Flood contact is placed.</p>
-
-<div id="regions"></div>
+</details>
 
 <footer>
 <p>Occurrences: The Paleobiology Database,
