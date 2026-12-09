@@ -5,7 +5,7 @@ gridded into 2° cells, each cell's first appearance of each species mapped
 through a CARD calibration, and the result drawn as a map that advances through
 young-earth time. Built for the K/Pg and N/Q post-Flood contacts.
 
-Status: **phases A-D built** on `feat/proboscidea-migration` (§6). Open questions
+Status: **phases A-E built** on `feat/proboscidea-migration` (§6). Open questions
 1 and 3–5 resolved by the author 2026-12-08; see §8. Written 2026-12-08 against
 `feat/fossil-ranges` at 5869e02, `card` 0.1.0. Every number marked *(measured)*
 was computed in this repo today against a live PaleobioDB pull of
@@ -296,6 +296,21 @@ B and C, 4,125.8 in A). The median column is not that stable: the Africa→Asia
 median gap is 64 years in B, 51 in A and 308 in C, because it is the figure the
 basis filter moves most. So **report the leading edge as the result and the
 medians as a weaker companion**, not the reverse.
+
+**Addendum (phase E): the cline does not survive N/Q.** Measured on the built
+page, at the N/Q contact the three leading edges are **0.1 years apart** —
+about **37 days** — against 281.6 years at K/Pg, because **142 of the 334
+cells** are first occupied *inside the Flood year*, Africa's and Asia's leading
+edges among them (43 African cells, 71 Asian, 28 North American; 45 of the 61
+instants are in-Flood). Africa still comes first by the arithmetic, and the
+medians still order AFR 4,399.6 / ASI 4,399.5 / NOA 4,172.2 — but the first two
+are inside the Flood, days apart. So whether this dataset shows a clade
+spreading out of Africa or a clade being buried **is not a fact about the
+fossils; it is a consequence of where the post-Flood contact is placed.** That
+is a stronger and more useful result than the cline on its own, it is why the
+artifact draws two panels rather than one map with a switch (§2.4), and the
+page states it in prose above the region tables rather than leaving it for a
+reader to notice in a column.
 
 That ordering — and its magnitude, a few hundred young-earth years for a
 three-continent spread — is the artifact's actual quantitative output. Both
@@ -781,10 +796,33 @@ Each phase is a commit that leaves the suite green.
   and `regions` tables, the shared provenance header and the §7 caveats, the
   command, `docs/cli.md`, and CLI tests pinned byte-for-byte to the writer as
   `card ranges` is.
-- **E — the static page.** `build.py`, the template, the coastline conversion,
-  the committed `out/index.html`, the `.gitignore` negations. A test that
-  `build.py --check` reproduces the committed page byte-for-byte, so a stale
-  artifact fails CI the way `generate_precomputed.py --check` does.
+- **E — the static page.** *Built.* `analysis/proboscidea_migration/build.py`
+  (generator and template in one file, 11 KB of it the page's own CSS and JS),
+  `analysis/data/land-110m.json`, the committed `out/index.html` (207 KB), and
+  `tests/test_migration_artifact.py`. Five notes:
+
+  - **`build.py --check` is the test**, as planned: it rebuilds from the
+    committed dataset, the committed coastline and `web/presets/presets.json`
+    and compares bytes, so a stale artifact fails CI the way
+    `generate_precomputed.py --check` does.
+  - **No `.gitignore` negation was needed.** The plan expected one because
+    `*.png` is ignored repo-wide; the page turned out to need no raster at
+    all — it is inline SVG — so there is nothing to negate.
+  - **No build timestamp**, against the plan's §5.2 item 7. A build time
+    tells a reader nothing the PBDB retrieval time and the `card` version do
+    not, and it would make the artifact differ from itself on every run,
+    which is the whole of `--check`. The page says so where the timestamp
+    would have been.
+  - **A real bug in the coastline split.** The Pacific-centred shift tears
+    rings that cross 30°W, and the first version dropped the one-vertex
+    fragments at each end of a ring that crosses an even number of times —
+    Greenland crosses four, so part of its coast was silently missing. A ring
+    is closed, so the last piece and the first are one piece of coastline
+    unless the closing edge itself crosses; joining them fixes it, and
+    `test_splitting_keeps_every_vertex` asserts no vertex is lost from any of
+    the 127 rings. Antarctica legitimately spans every longitude, so the
+    invariant is per edge, not per path.
+  - **The N/Q panel is the artifact's real finding** — see §2.7's addendum.
 - **F — write-up.** `docs/proboscidea-migration.md` with executed blocks,
   gallery link, `mkdocs build --strict`.
 
