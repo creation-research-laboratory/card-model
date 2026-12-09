@@ -95,6 +95,10 @@ __all__ = [
     "cell_frames",
     "arrival_bins",
     "first_arrival_by_label",
+    "CSV_TABLES",
+    "ARRIVAL_COLUMNS",
+    "REGION_COLUMNS",
+    "to_csv",
 ]
 
 #: The interchange format this module reads, and
@@ -953,3 +957,196 @@ def first_arrival_by_label(
     rows.sort(key=lambda row: (row.earliest is None,
                                -(row.earliest or 0.0), row.label))
     return tuple(rows)
+
+
+# ---------------------------------------------------------------------- CSV
+
+#: The tables `to_csv` can write.  The first is the default.
+CSV_TABLES: Tuple[str, ...] = ("arrivals", "bins", "regions")
+
+ARRIVAL_COLUMNS: Tuple[str, ...] = (
+    "taxon", "region", "cell_lat", "cell_lng", "cell_degrees",
+    "occurrences", "fad_secular_age", "in_range", "arrival_true_age",
+    "arrival_bracket_old", "arrival_bracket_young", "bracket_width_years",
+    "cell_width_km",
+)
+REGION_COLUMNS: Tuple[str, ...] = (
+    "region", "cells", "earliest_true_age", "median_true_age",
+    "latest_true_age", "out_of_range",
+)
+
+#: Carried in the file, not only in the write-up, because the number travels
+#: further than the method.  proboscidea_migration_plan.md section 7.
+_GRID_CAVEATS = (
+    "the calibration is fitted to radiometric date pairs and the occurrences "
+    "are mapped through it. Nothing here is evidence for the decay model, and "
+    "no migration rate is measured.",
+    "a cell's arrival is a first appearance, which is a sampling statistic. "
+    "Where a cell rests on one occurrence, arrival and disappearance are one "
+    "observation.",
+    "arrival instants are stratigraphic bin midpoints, so many cells share "
+    "one. A smooth animation of these would imply a resolution the record "
+    "does not have; step through the distinct instants instead.",
+    "the bracket on a single arrival is comparable to the differences between "
+    "regions. Read the ordering, not the spacing.",
+    "equal-angle cells are not equal-area: at 2 degrees a cell is about "
+    "222 km wide on the equator and 58 km at 74-76 degrees, so cell counts "
+    "are not comparable across latitude.",
+    "coordinates are modern and are not rotated to any paleogeographic "
+    "reconstruction. Where arrivals fall inside the Flood year this is at its "
+    "weakest, since that is the one interval a catastrophic-plate-tectonics "
+    "account puts large motion in.",
+)
+
+
+def to_csv(
+    model: DecayModel,
+    chronology: Chronology,
+    dataset: OccurrenceDataset,
+    *,
+    policy: str = POLICIES[0],
+    table: str = CSV_TABLES[0],
+    degrees: Optional[float] = None,
+    min_occurrences: int = 1,
+    constraints: Sequence[Any] = (),
+    description: str = "custom parameters",
+    generated: Optional[Any] = None,
+    version: Optional[str] = None,
+) -> str:
+    """
+    A gridded dataset mapped through a model, as the CSV a reader can take away.
+
+    The one function behind ``card grid`` and the static page, as
+    `card.ranges.to_csv` is behind ``card ranges`` and the web app's download,
+    so the two cannot diverge.  It grids and maps the dataset itself, from the
+    inputs, rather than accepting mapped rows, so nothing upstream of the
+    bytes can differ between callers.
+
+    The header carries the series file's provenance -- chronology, every
+    parameter, each constraint's residual -- then the dataset, the grid, the
+    census, the region ordering, and the caveats of
+    ``proboscidea_migration_plan.md`` section 7.
+
+    Args:
+        model: A calibrated model.
+        chronology: The chronology it was calibrated against; it places the
+            Flood the bins are anchored to.
+        dataset: The occurrences, as `load_occurrences` returns them.
+        policy: One of `card.ranges.POLICIES`.
+        table: ``"arrivals"`` for one row per (taxon, cell) pair, ``"bins"``
+            for `arrival_bins`, ``"regions"`` for `first_arrival_by_label`
+            (`CSV_TABLES`).
+        degrees: Cell size; the dataset's `cell_degrees` if omitted.
+        min_occurrences: Drop pairs resting on fewer occurrences than this.
+        constraints: `card.series.SeriesConstraint` values, for the header.
+        description: What produced the model.
+        generated: Timestamp for the header, a `datetime`; defaults to now in
+            UTC.  Pass it for a deterministic file.
+        version: Package version for the header; defaults to the installed one.
+
+    Returns:
+        CSV text with ``\\n`` line endings and a trailing newline.
+
+    Raises:
+        ValueError: On an unknown policy or table, or anything
+            `map_arrivals` rejects.
+    """
+    from .ranges import _cell, _choice, _one_line, _real_or_none
+    from .series import header_lines
+
+    _choice(policy, POLICIES, "policy")
+    _choice(table, CSV_TABLES, "table")
+    if not isinstance(dataset, OccurrenceDataset):
+        raise ValueError(f"dataset must be an OccurrenceDataset, got "
+                         f"{type(dataset).__name__}")
+
+    size = dataset.cell_degrees if degrees is None else _degrees(degrees)
+    arrivals = map_arrivals(model, chronology, dataset, policy=policy,
+                            degrees=size, min_occurrences=min_occurrences)
+    frames = cell_frames(arrivals)
+    in_flood = sum(1 for a in arrivals if a.true_age is not None
+                   and a.true_age >= chronology.flood_end_age)
+    out_of_range = sum(1 for a in arrivals if not a.in_range)
+    cells = len({a.cell for a in arrivals})
+    widest = max((len(f.entered) for f in frames), default=0)
+
+    titles = {"arrivals": "cell arrivals", "bins": "arrival rate bins",
+              "regions": "first arrival by region"}
+    lines = [
+        f"# CARD gridded occurrences: {titles[table]}",
+        *header_lines(model, chronology, constraints=constraints,
+                      description=_one_line(description),
+                      generated=generated, version=version),
+        f"# dataset: {_one_line(dataset.label)}"
+        + (f", rank {dataset.rank}" if dataset.rank else "")
+        + f", {len(dataset.occurrences)} occurrences, unit {dataset.unit}",
+        f"# grid: {_cell(size)} degree cells anchored at the equator and the "
+        f"prime meridian; a cell owns its southern and western edges",
+        f"# range policy: {policy}",
+        f"# census: {len(arrivals)} (taxon, cell) pairs in {cells} cells; "
+        f"{out_of_range} are older than the calibration reaches and "
+        f"{in_flood} fall inside the Flood year",
+        f"# steps: the cells are first occupied at {len(frames)} distinct "
+        f"instants, the largest of which fills {widest} of them at once",
+    ]
+    if dataset.source:
+        for key in ("name", "license", "taxon_id", "retrieved"):
+            if dataset.source.get(key):
+                lines.append(f"# source {key}: "
+                             f"{_one_line(str(dataset.source[key]))}")
+    regions = [r for r in first_arrival_by_label(arrivals)] \
+        if any(a.label is not None for a in arrivals) else []
+    if regions:
+        order = " then ".join(
+            f"{r.label} {r.earliest:.1f}" if r.earliest is not None
+            else f"{r.label} (none in range)" for r in regions)
+        lines.append(f"# region ordering, earliest cell occupied: {order} BP")
+    lines.extend(f"# caveat: {c}" for c in _GRID_CAVEATS)
+    if dataset.rank != "species":
+        what = (f"taxa at rank {dataset.rank}" if dataset.rank
+                else "taxa of unstated rank")
+        lines.append(_one_line(
+            f"# caveat: the rows are {what}, not species."))
+
+    if table == "arrivals":
+        lines.append(",".join(ARRIVAL_COLUMNS))
+        for a in arrivals:
+            bracket = a.bracket or (None, None)
+            lines.append(",".join(_cell(v) for v in (
+                a.taxon, a.label, float(a.cell.lat), float(a.cell.lng),
+                float(a.cell.degrees), a.occurrences,
+                float(a.arrival.fad_secular_age), a.in_range,
+                _real_or_none(a.true_age),
+                _real_or_none(bracket[0]), _real_or_none(bracket[1]),
+                _real_or_none(a.bracket_width), float(a.cell.width_km()))))
+    elif table == "bins":
+        from .ranges import BIN_COLUMNS
+        lines.append(
+            "# caveat: inside the Flood, lo and hi are days after its onset "
+            "and the rates are per day; after it, years after its end and per "
+            "year. Never convert one into the other.")
+        lines.append(",".join(BIN_COLUMNS))
+        bins = arrival_bins(
+            arrivals, chronology,
+            flood_bins=FLOOD_BINS if chronology.flood_duration > 0 else ())
+        for b in bins:
+            lines.append(",".join(_cell(v) for v in (
+                b.phase, float(b.lo), float(b.hi), b.unit, b.originations,
+                b.extinctions, float(b.origination_rate),
+                float(b.extinction_rate), b.standing_diversity,
+                None if b.median_duration is None
+                else float(b.median_duration),
+                b.turnover_resolved)))
+    else:
+        if not regions:
+            raise ValueError(
+                "the regions table needs a region label on the occurrences; "
+                "this dataset has none.")
+        lines.append(",".join(REGION_COLUMNS))
+        for r in regions:
+            lines.append(",".join(_cell(v) for v in (
+                r.label, r.cells, _real_or_none(r.earliest),
+                _real_or_none(r.middle), _real_or_none(r.latest),
+                r.out_of_range)))
+
+    return "\n".join(lines) + "\n"
