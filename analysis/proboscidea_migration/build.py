@@ -1,0 +1,785 @@
+#!/usr/bin/env python3
+"""
+Build the proboscidean migration artifact: one self-contained HTML page.
+
+    python analysis/proboscidea_migration/build.py            # write out/index.html
+    python analysis/proboscidea_migration/build.py --check     # fail if it is stale
+    python analysis/proboscidea_migration/build.py -o /tmp/x.html
+
+The page has no network access, no CDN and no build step beyond this script:
+inline CSS, one inline script, inline data. It opens from the filesystem.
+
+**What it draws.** Two panels side by side, K/Pg and N/Q, each a
+Pacific-centred equirectangular map of 2-degree cells coloured by when the
+clade first reaches them, with a step control over the distinct arrival
+instants, an arrivals-per-year strip and the per-region table. They are two
+panels rather than one map with a switch because at K/Pg every arrival is
+after the Flood and at N/Q 47% of them are inside the Flood year, where "a
+species arrived in this cell" is a burial event and not a migration one. See
+`proboscidea_migration_plan.md` section 2.4.
+
+**Why it is static.** The two calibrations are solved exactly at build time by
+`card.calibrate.solve_flood_rate`, so there is no Pyodide, no interpolation
+grid and no error budget to defend -- the numbers on the page are the ones
+`card grid` writes.
+
+**No build timestamp.** The plan asked for one; it is deliberately absent, so
+that `--check` can compare bytes. The page records what a reader actually
+needs -- when PBDB was queried, and which version of `card` mapped it -- both
+of which come from the inputs. A build time would say nothing those do not and
+would make the artifact differ from itself on every run.
+
+**The projection.** Longitudes are shifted by `lng + 360 if lng < -30`, which
+puts west Africa at the left edge and North America at the right, with
+Beringia in the middle. Unshifted, the two continents the Bering crossing
+connects sit at opposite edges of the image. Land polygons that straddle the
+shift meridian are split at it here, once, at build time.
+
+Stdlib plus `card`. No matplotlib, no cartopy, no tiles.
+"""
+
+from __future__ import annotations
+
+import argparse
+import html
+import json
+import sys
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Sequence, Tuple
+
+HERE = Path(__file__).resolve().parent
+ANALYSIS = HERE.parent
+ROOT = ANALYSIS.parent
+DATA = ANALYSIS / "data"
+OUT = HERE / "out" / "index.html"
+
+OCCURRENCES = DATA / "proboscidea-occs.json"
+LAND = DATA / "land-110m.json"
+PRESETS = ROOT / "web" / "presets" / "presets.json"
+
+#: The two post-Flood contacts the artifact compares, as `presets.json` keys.
+BOUNDARIES = ("kpg", "nq")
+
+#: Longitudes below this are shifted east by 360, which rotates the map so
+#: that Beringia is in the middle instead of torn across the two edges.
+SHIFT_MERIDIAN = -30.0
+
+#: Drawn extent in the shifted frame, with a little margin on the data's
+#: own -18..298 by -36..74 (plan section 5.3).
+VIEW = {"west": -25.0, "east": 305.0, "south": -42.0, "north": 80.0}
+
+#: Pixels per degree.
+SCALE = 2.6
+
+#: A cell whose arrival bracket is wider than this fraction of the window is
+#: hatched: its place in the sequence is not meaningful.
+WIDE_BRACKET = 0.25
+
+TITLE = "Proboscidean arrivals in young-earth time"
+
+
+class BuildError(RuntimeError):
+    """Something the page cannot be built from."""
+
+
+# -------------------------------------------------------------- projection
+
+def shift(lng: float) -> float:
+    """Longitude in the Pacific-centred frame."""
+    return lng + 360.0 if lng < SHIFT_MERIDIAN else lng
+
+
+def project(lat: float, lng: float) -> Tuple[float, float]:
+    """(x, y) in page pixels, y down."""
+    return ((shift(lng) - VIEW["west"]) * SCALE,
+            (VIEW["north"] - lat) * SCALE)
+
+
+def split_at_meridian(ring: Sequence[Sequence[float]]) -> List[List[List[float]]]:
+    """
+    Cut a ring where it crosses the shift meridian.
+
+    A polygon spanning it would otherwise be drawn as a band straight across
+    the map: in the shifted frame its vertices jump by 360 degrees. Splitting
+    at build time keeps the page's drawing code to a single `M ... L ...`.
+
+    The ring is closed, and its first vertex is wherever the source happened
+    to start it, so the last piece and the first are one piece of coastline
+    unless the closing edge itself crosses. Joining them is not a nicety: a
+    ring that crosses an even number of times -- Greenland crosses four --
+    otherwise ends with a one-vertex fragment at each end, and dropping those
+    drops real coastline.
+    """
+    pieces: List[List[List[float]]] = [[]]
+    previous: Optional[float] = None
+    for lng, lat in ring:
+        x = shift(float(lng))
+        if previous is not None and abs(x - previous) > 180.0:
+            pieces.append([])
+        pieces[-1].append([x, float(lat)])
+        previous = x
+
+    if len(pieces) > 1 and previous is not None:
+        first_x = pieces[0][0][0]
+        if abs(first_x - previous) <= 180.0:
+            pieces[0] = pieces.pop() + pieces[0]
+
+    return [piece for piece in pieces if len(piece) >= 2]
+
+
+def land_paths(land: Dict[str, Any]) -> List[str]:
+    """The coastline as SVG path data in the shifted frame."""
+    paths = []
+    for ring in land["polygons"]:
+        for piece in split_at_meridian(ring):
+            points = [
+                f"{(x - VIEW['west']) * SCALE:.1f},"
+                f"{(VIEW['north'] - lat) * SCALE:.1f}"
+                for x, lat in piece
+            ]
+            paths.append("M" + "L".join(points) + "Z")
+    return paths
+
+
+# ------------------------------------------------------------------- model
+
+def calibration(key: str, presets: Dict[str, Any]):
+    """Solve one preset exactly, as `generate_precomputed.py` does."""
+    from card.calibrate import solve_flood_rate
+    from card.chronology import Chronology
+
+    anchors = presets["calibration"]
+    spec = presets["post_flood_boundaries"][key]
+    chronology = Chronology()
+    result = solve_flood_rate(
+        pre_flood_secular_age=float(anchors["flood_start"]["secular_age"]),
+        post_flood_secular_age=float(spec["secular_age"]),
+        ice_age_secular_age=float(anchors["ice_age_end"]["secular_age"]),
+        chronology=chronology,
+    )
+    return spec["label"], result.model, chronology
+
+
+def panel(key: str, presets: Dict[str, Any], dataset) -> Dict[str, Any]:
+    """Everything one map panel needs, as plain JSON-able values."""
+    from card.grid import (arrival_bins, cell_frames, first_arrival_by_label,
+                           map_arrivals)
+    from card.ranges import window_for, years_after_flood
+
+    label, model, chronology = calibration(key, presets)
+    arrivals = map_arrivals(model, chronology, dataset)
+    frames = cell_frames(arrivals)
+    window = window_for([a.arrival for a in arrivals], chronology)
+
+    oldest = max((a.true_age for a in arrivals if a.true_age is not None),
+                 default=chronology.flood_end_age)
+    youngest = min((a.true_age for a in arrivals if a.true_age is not None),
+                   default=0.0)
+    span = max(oldest - youngest, 1.0)
+
+    # Cells, each at its earliest arrival, with what a reader must be told
+    # about it: how many occurrences it rests on and how wide its bracket is.
+    cells: Dict[Tuple[float, float], Dict[str, Any]] = {}
+    for arrival in arrivals:
+        if arrival.true_age is None:
+            continue
+        key_ = (arrival.cell.lat, arrival.cell.lng)
+        current = cells.get(key_)
+        if current is None or arrival.true_age > current["age"]:
+            width = arrival.bracket_width
+            cells[key_] = {
+                "lat": arrival.cell.lat,
+                "lng": arrival.cell.lng,
+                "age": round(arrival.true_age, 2),
+                "taxon": arrival.taxon,
+                "region": arrival.label,
+                "occurrences": arrival.occurrences,
+                "bracket": None if width is None else round(width, 1),
+                "wide": width is not None and width > WIDE_BRACKET * span,
+                "in_flood": arrival.true_age >= chronology.flood_end_age,
+            }
+    for key_, cell in cells.items():
+        cell["taxa"] = sum(1 for a in arrivals
+                           if (a.cell.lat, a.cell.lng) == key_
+                           and a.true_age is not None)
+
+    steps = [{
+        "age": round(frame.true_age, 2),
+        "secular": frame.secular_age,
+        "cells": [[c.lat, c.lng] for c in frame.entered],
+        "ties": frame.ties,
+        "occupied": frame.occupied,
+        "in_flood": frame.true_age >= chronology.flood_end_age,
+        "after": round(years_after_flood(frame.true_age, chronology), 2)
+        if frame.true_age < chronology.flood_end_age else None,
+    } for frame in frames]
+
+    bins = [{
+        "phase": b.phase, "lo": b.lo, "hi": b.hi, "unit": b.unit,
+        "arrivals": b.originations, "rate": b.origination_rate,
+    } for b in arrival_bins(arrivals, chronology) if b.originations]
+
+    regions = [{
+        "region": r.label, "cells": r.cells,
+        "earliest": None if r.earliest is None else round(r.earliest, 1),
+        "median": None if r.middle is None else round(r.middle, 1),
+        "latest": None if r.latest is None else round(r.latest, 1),
+        "out_of_range": r.out_of_range,
+    } for r in first_arrival_by_label(arrivals)]
+
+    params = model.params
+    return {
+        "key": key,
+        "label": label,
+        "secular_age": presets["post_flood_boundaries"][key]["secular_age"],
+        "layout": window.layout,
+        "pairs": len(arrivals),
+        "in_flood": window.in_flood,
+        "post_flood": window.post_flood,
+        "out_of_range": window.out_of_range,
+        "oldest": round(oldest, 2),
+        "youngest": round(youngest, 2),
+        "flood_end_age": chronology.flood_end_age,
+        "window_first": None if window.post_flood_years is None
+        else round(window.post_flood_years[0], 2),
+        "window_last": None if window.post_flood_years is None
+        else round(window.post_flood_years[1], 2),
+        "flood_days": None if window.flood_days is None
+        else [round(v, 2) for v in window.flood_days],
+        "parameters": {"lambda_F": params.lambda_F, "k_F": params.k_F,
+                       "k_PF": params.k_PF},
+        "cells": sorted(cells.values(), key=lambda c: -c["age"]),
+        "steps": steps,
+        "bins": bins,
+        "regions": regions,
+    }
+
+
+# -------------------------------------------------------------------- page
+
+def render(panels: Sequence[Dict[str, Any]], dataset, land: Dict[str, Any],
+           version: str) -> str:
+    """The whole document."""
+    source = dataset.source or {}
+    payload = {
+        "panels": list(panels),
+        "view": VIEW,
+        "scale": SCALE,
+        "land": land_paths(land),
+        "regions": {"AFR": "Africa", "ASI": "Asia (PBDB, incl. Arabia)",
+                    "NOA": "North America (PBDB, incl. Central America)"},
+    }
+    data = json.dumps(payload, separators=(",", ":"), sort_keys=False)
+    first = panels[0]
+
+    # The comparison the artifact exists to make, measured rather than
+    # asserted: how far apart the three regions' leading edges are under each
+    # calibration. At N/Q the spread collapses into the Flood year, so the
+    # ordering survives in name only.
+    def spread(panel: Dict[str, Any]) -> float:
+        ages = [r["earliest"] for r in panel["regions"]
+                if r["earliest"] is not None]
+        return max(ages) - min(ages) if ages else 0.0
+
+    spreads = [spread(panel) for panel in panels]
+    in_flood_cells = [sum(1 for c in panel["cells"] if c["in_flood"])
+                      for panel in panels]
+
+    def esc(value: Any) -> str:
+        return html.escape(str(value), quote=True)
+
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{esc(TITLE)}</title>
+<style>
+:root {{
+  --ink: #16191d; --muted: #5c6672; --rule: #d8dde3; --bg: #fbfbfa;
+  --panel: #ffffff; --land: #e8e6e0; --coast: #c9c5bc; --grid: #eceae5;
+  --warn-bg: #fdf6e3; --warn-rule: #d9c89a;
+  --old: #2b3a67; --mid: #3f8f9d; --new: #e0a33e; --flood: #9b3d2e;
+}}
+* {{ box-sizing: border-box; }}
+body {{
+  margin: 0; padding: 2rem 1.5rem 4rem; background: var(--bg); color: var(--ink);
+  font: 16px/1.55 "Iowan Old Style", Palatino, Georgia, serif;
+}}
+main {{ max-width: 1180px; margin: 0 auto; }}
+h1 {{ font-size: 1.9rem; line-height: 1.2; margin: 0 0 .4rem; }}
+h2 {{ font-size: 1.25rem; margin: 2.5rem 0 .6rem; }}
+h3 {{ font-size: 1rem; margin: 0 0 .3rem; }}
+p {{ margin: .6rem 0; max-width: 46rem; }}
+.sub {{ color: var(--muted); margin-top: 0; }}
+.caveat {{
+  background: var(--warn-bg); border: 1px solid var(--warn-rule);
+  border-radius: 4px; padding: 1rem 1.25rem; margin: 1.5rem 0; max-width: 54rem;
+}}
+.caveat h3 {{ margin-bottom: .4rem; }}
+.caveat ul {{ margin: .4rem 0 0; padding-left: 1.1rem; }}
+.caveat li {{ margin: .35rem 0; }}
+.panels {{ display: grid; gap: 1.75rem; grid-template-columns: 1fr; }}
+@media (min-width: 1100px) {{ .panels {{ grid-template-columns: 1fr 1fr; }} }}
+.panel {{
+  background: var(--panel); border: 1px solid var(--rule); border-radius: 5px;
+  padding: 1rem 1.1rem 1.25rem;
+}}
+.panel header {{ border-bottom: 1px solid var(--rule); padding-bottom: .6rem; }}
+.panel .note {{ font-size: .86rem; color: var(--muted); margin: .35rem 0 0; }}
+.panel.split header {{ border-bottom-color: var(--flood); }}
+svg.map {{ width: 100%; height: auto; display: block; margin: .8rem 0 .4rem; }}
+svg.map .graticule {{ stroke: var(--grid); stroke-width: .5; fill: none; }}
+svg.map .land {{ fill: var(--land); stroke: var(--coast); stroke-width: .6; }}
+svg.map .cell {{ stroke: rgba(255,255,255,.65); stroke-width: .4; }}
+svg.map .cell.pending {{ display: none; }}
+svg.map .cell.entering {{ stroke: #16191d; stroke-width: 1.4; }}
+.controls {{ display: flex; gap: .6rem; align-items: center; flex-wrap: wrap;
+  margin-top: .5rem; font-size: .9rem; }}
+.controls input[type=range] {{ flex: 1 1 10rem; min-width: 8rem; }}
+button {{
+  font: inherit; font-size: .85rem; padding: .25rem .8rem; cursor: pointer;
+  border: 1px solid var(--rule); background: #fff; border-radius: 3px;
+}}
+button:hover {{ border-color: var(--muted); }}
+.readout {{ font-size: .88rem; margin-top: .5rem; min-height: 3.2em; }}
+.readout b {{ font-variant-numeric: tabular-nums; }}
+.readout .flood {{ color: var(--flood); font-weight: bold; }}
+table {{ border-collapse: collapse; font-size: .88rem; margin: .6rem 0; }}
+th, td {{ text-align: right; padding: .25rem .6rem; border-bottom: 1px solid var(--rule); }}
+th:first-child, td:first-child {{ text-align: left; }}
+thead th {{ border-bottom: 1.5px solid var(--muted); font-weight: normal;
+  color: var(--muted); }}
+.strip {{ display: block; width: 100%; height: auto; margin: .4rem 0; }}
+.strip rect {{ fill: var(--mid); }}
+.strip rect.flood {{ fill: var(--flood); }}
+.legend {{ display: flex; gap: 1rem; flex-wrap: wrap; font-size: .82rem;
+  color: var(--muted); align-items: center; margin-top: .3rem; }}
+.swatch {{ display: inline-block; width: 2.4rem; height: .7rem;
+  vertical-align: -1px; border-radius: 2px; }}
+footer {{ margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--rule);
+  font-size: .82rem; color: var(--muted); }}
+footer code {{ font-size: .95em; }}
+</style>
+<main>
+<h1>{esc(TITLE)}</h1>
+<p class="sub">Proboscidea occurrences from Africa, Asia and North America,
+gridded into 2&deg; cells and mapped through the CARD model at two
+post-Flood contacts.</p>
+
+<p>Each cell is coloured by when a proboscidean first appears in it, under an
+assumed calibration. The left panel sets the post-Flood contact at the
+Cretaceous&ndash;Paleogene boundary, the right at the Neogene&ndash;Quaternary
+boundary. They are drawn as two panels rather than one map with a switch
+because they are not the same object: at K/Pg every arrival falls after the
+Flood, and at N/Q {esc(panels[1]['in_flood'])} of
+{esc(panels[1]['pairs'])} fall <em>inside the Flood year</em>, where an
+arrival is a burial event and not a migration.</p>
+
+<div class="caveat">
+<h3>What this does and does not show</h3>
+<ul>
+<li><b>The compression is imposed, not inferred.</b> The calibration is fitted
+to radiometric date pairs; the occurrences are then mapped through it. Nothing
+here is evidence for the decay model, and no migration rate is measured.</li>
+<li><b>There are {esc(len(first['steps']))} steps, not
+{esc(first['pairs'])}.</b> The cells are first occupied at only
+{esc(len(first['steps']))} distinct instants, and the largest fills
+{esc(max(len(s['cells']) for s in first['steps']))} of
+{esc(len(first['cells']))} cells at once, because the occurrences behind them
+share one stratigraphic bin. The control steps through those instants; it does
+not interpolate between them.</li>
+<li><b>A single arrival is dated to a fifth of the axis.</b> The median
+bracket is about 377 young-earth years on a 2,021-year window, which is wider
+than the differences between regions below. Cells whose bracket exceeds a
+quarter of the window are hatched.</li>
+<li><b>No route is shown, and none can be.</b> Eight species occur on two of
+the three continents, none on all three, one of the two Asia&ndash;North
+America species appears in America first, and no occupied cell lies in the
+28&deg; of the Bering strip. There are no arrows on this map.</li>
+<li><b>Half the data cannot move.</b> 138 of 334 cells rest on a single
+occurrence and 85 of 178 species never leave one cell. The dense North
+American band is partly a map of where people have collected; 533 of Africa's
+679 species-rank records carry no stated coordinate basis.</li>
+<li><b>Europe is out of scope, not empty.</b> PBDB holds 861 European
+proboscidean occurrences. They are not in this dataset, so the gap between
+Africa and Asia on the map is a choice, not a finding.</li>
+<li><b>The geography is modern.</b> Coordinates are not rotated to any
+paleogeographic reconstruction. That is weakest in the right panel, whose
+in-Flood arrivals fall in the one interval a catastrophic-plate-tectonics
+account puts large continental motion in.</li>
+</ul>
+</div>
+
+<div class="panels" id="panels"></div>
+
+<h2>First arrival by region</h2>
+<p>Each cell counted once, at its earliest arrival. The leading edge is the
+figure to read: across the filter pools measured for this dataset it is stable
+for Africa and Asia and moves 36 years for North America, while the medians
+move by up to a factor of six. Both are smaller than the bracket on any single
+arrival.</p>
+
+<p><b>The ordering survives only under K/Pg.</b> At the K/Pg contact the three
+leading edges are {esc(round(spreads[0], 1))} years apart, Africa first. At
+N/Q they are {esc(round(spreads[1], 1))} years apart &mdash; about
+{esc(round(spreads[1] * 365.25))} days &mdash; because
+{esc(in_flood_cells[1])} of {esc(len(panels[1]['cells']))} cells are first
+occupied <em>during the Flood year</em>, Africa's and Asia's leading edges
+among them. Africa still comes first by the arithmetic, but a
+{esc(round(spreads[1] * 365.25))}-day lead inside a year of global deposition
+is not a migration signal, and the median African and Asian cells are inside
+the Flood too. Whether this dataset shows a clade spreading out of Africa or a
+clade being buried is not a fact about the fossils; it is a consequence of
+where the post-Flood contact is placed.</p>
+
+<div id="regions"></div>
+
+<footer>
+<p>Occurrences: {esc(source.get('name', 'unknown'))},
+{esc(source.get('license', 'licence unstated'))}, taxon
+<code>{esc(source.get('taxon_id', '?'))}</code>, retrieved
+{esc(source.get('retrieved', 'unknown'))} &mdash;
+{esc(len(dataset.occurrences))} occurrences kept, rank
+{esc(dataset.rank or 'unstated')}. Coastline: Natural Earth 1:110m land,
+public domain. Calibrations solved by <code>card {esc(version)}</code>
+(<code>card.calibrate.solve_flood_rate</code>) against the anchors in
+<code>web/presets/presets.json</code>; the same numbers come from
+<code>card grid &lt;dataset&gt; --config &lt;run.yaml&gt;</code>.</p>
+<p>Neither the occurrence dataset nor the boundary ages have been reviewed by
+a person. This page carries no build timestamp on purpose: everything in it is
+a function of its inputs, so it can be rebuilt byte for byte with
+<code>build.py --check</code>.</p>
+</footer>
+</main>
+
+<script id="card-data" type="application/json">{data}</script>
+<script>
+(function () {{
+  "use strict";
+  var D = JSON.parse(document.getElementById("card-data").textContent);
+  var W = Math.round((D.view.east - D.view.west) * D.scale);
+  var H = Math.round((D.view.north - D.view.south) * D.scale);
+  var SVG = "http://www.w3.org/2000/svg";
+
+  function el(name, attrs, text) {{
+    var node = document.createElementNS(SVG, name);
+    for (var k in attrs) node.setAttribute(k, attrs[k]);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }}
+  function h(name, cls, text) {{
+    var node = document.createElement(name);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }}
+  function x(lng) {{
+    var s = lng < -30 ? lng + 360 : lng;
+    return (s - D.view.west) * D.scale;
+  }}
+  function y(lat) {{ return (D.view.north - lat) * D.scale; }}
+  function key(lat, lng) {{ return lat + "|" + lng; }}
+
+  // Oldest arrivals dark blue, youngest amber; in-Flood cells red, because
+  // they are a different kind of event and must not read as "very early".
+  function colour(cell, panel) {{
+    if (cell.in_flood) return "#9b3d2e";
+    var span = Math.max(panel.oldest - panel.youngest, 1);
+    var t = (panel.oldest - cell.age) / span;
+    var stops = [[43, 58, 103], [63, 143, 157], [224, 163, 62]];
+    var i = t < 0.5 ? 0 : 1, f = t < 0.5 ? t * 2 : (t - 0.5) * 2;
+    var a = stops[i], b = stops[i + 1];
+    return "rgb(" + Math.round(a[0] + (b[0] - a[0]) * f) + ","
+      + Math.round(a[1] + (b[1] - a[1]) * f) + ","
+      + Math.round(a[2] + (b[2] - a[2]) * f) + ")";
+  }}
+
+  function hatch(id) {{
+    var p = el("pattern", {{id: id, width: 5, height: 5,
+      patternUnits: "userSpaceOnUse", patternTransform: "rotate(45)"}});
+    p.appendChild(el("rect", {{width: 5, height: 5, fill: "#ffffff",
+      "fill-opacity": "0.55"}}));
+    p.appendChild(el("rect", {{width: 2, height: 5, fill: "#16191d",
+      "fill-opacity": "0.30"}}));
+    return p;
+  }}
+
+  function buildMap(panel) {{
+    var svg = el("svg", {{class: "map", viewBox: "0 0 " + W + " " + H,
+      role: "img", "aria-label": "Cells coloured by first arrival, "
+        + panel.label}});
+    var defs = el("defs", {{}});
+    defs.appendChild(hatch("hatch-" + panel.key));
+    svg.appendChild(defs);
+
+    var g = el("g", {{class: "graticule"}});
+    for (var lat = -40; lat <= 80; lat += 20)
+      g.appendChild(el("line", {{x1: 0, x2: W, y1: y(lat), y2: y(lat)}}));
+    for (var s = 0; s <= 300; s += 30) {{
+      var px = (s - D.view.west) * D.scale;
+      g.appendChild(el("line", {{x1: px, x2: px, y1: 0, y2: H}}));
+    }}
+    svg.appendChild(g);
+
+    var land = el("g", {{class: "land"}});
+    D.land.forEach(function (d) {{ land.appendChild(el("path", {{d: d}})); }});
+    svg.appendChild(land);
+
+    var cells = el("g", {{class: "cells"}});
+    var nodes = {{}};
+    panel.cells.forEach(function (c) {{
+      var rect = el("rect", {{
+        class: "cell pending", x: x(c.lng), y: y(c.lat + 2),
+        width: 2 * D.scale, height: 2 * D.scale,
+        fill: c.wide ? "url(#hatch-" + panel.key + ")" : colour(c, panel)
+      }});
+      if (c.wide) {{
+        var under = el("rect", {{class: "cell pending", x: x(c.lng),
+          y: y(c.lat + 2), width: 2 * D.scale, height: 2 * D.scale,
+          fill: colour(c, panel)}});
+        under.appendChild(el("title", {{}},
+          cellTitle(c) + " \\u2014 bracket wider than a quarter of the window"));
+        cells.appendChild(under);
+        nodes[key(c.lat, c.lng)] = [under, rect];
+      }} else {{
+        nodes[key(c.lat, c.lng)] = [rect];
+      }}
+      rect.appendChild(el("title", {{}}, cellTitle(c)));
+      cells.appendChild(rect);
+    }});
+    svg.appendChild(cells);
+    return {{svg: svg, nodes: nodes}};
+  }}
+
+  function cellTitle(c) {{
+    var bits = [c.taxon, c.age.toFixed(1) + " BP",
+      c.occurrences + (c.occurrences === 1 ? " occurrence" : " occurrences"),
+      c.taxa + (c.taxa === 1 ? " taxon" : " taxa") + " here"];
+    if (c.bracket !== null) bits.push("\\u00b1" + Math.round(c.bracket / 2)
+      + " yr");
+    if (c.in_flood) bits.push("inside the Flood year");
+    return bits.join(" \\u2014 ");
+  }}
+
+  function buildStrip(panel) {{
+    var rows = panel.bins;
+    if (!rows.length) return h("div");
+    var w = 560, hh = 56, peak = 0;
+    rows.forEach(function (b) {{ peak = Math.max(peak, b.rate); }});
+    var svg = el("svg", {{class: "strip", viewBox: "0 0 " + w + " " + hh,
+      role: "img", "aria-label": "Arrivals per year, " + panel.label}});
+    var n = rows.length, bw = w / n;
+    rows.forEach(function (b, i) {{
+      var bh = Math.max(1, (b.rate / peak) * (hh - 14));
+      var rect = el("rect", {{x: i * bw + 0.5, y: hh - bh - 12,
+        width: bw - 1, height: bh}});
+      if (b.phase === "flood") rect.setAttribute("class", "flood");
+      rect.appendChild(el("title", {{}},
+        b.arrivals + " cells, " + b.lo + "\\u2013" + b.hi + " "
+        + b.unit + "s " + (b.phase === "flood" ? "after the Flood's onset"
+          : "after the Flood's end") + " \\u2014 "
+        + b.rate.toFixed(3) + " per " + b.unit));
+      svg.appendChild(rect);
+    }});
+    return svg;
+  }}
+
+  function table(rows, columns) {{
+    var t = h("table"), head = h("thead"), tr = h("tr");
+    columns.forEach(function (c) {{ tr.appendChild(h("th", null, c[0])); }});
+    head.appendChild(tr); t.appendChild(head);
+    var body = h("tbody");
+    rows.forEach(function (row) {{
+      var r = h("tr");
+      columns.forEach(function (c) {{ r.appendChild(h("td", null, c[1](row))); }});
+      body.appendChild(r);
+    }});
+    t.appendChild(body);
+    return t;
+  }}
+
+  function buildPanel(panel) {{
+    var box = h("section", "panel" + (panel.layout === "split" ? " split" : ""));
+    var header = h("header");
+    header.appendChild(h("h3", null, panel.label));
+    var inFloodCells = panel.cells.filter(function (c) {{
+      return c.in_flood; }}).length;
+    var note = panel.layout === "split"
+      ? panel.in_flood + " of " + panel.pairs
+        + " arrivals, and the first occupation of " + inFloodCells + " of "
+        + panel.cells.length + " cells, fall inside the Flood year (red). "
+        + "Those are burial, not migration, and they flatten the ordering "
+        + "below."
+      : "All " + panel.pairs + " arrivals fall after the Flood, between years "
+        + panel.window_first + " and " + panel.window_last + " after its end.";
+    header.appendChild(h("p", "note", note));
+    box.appendChild(header);
+
+    var map = buildMap(panel);
+    box.appendChild(map.svg);
+
+    var controls = h("div", "controls");
+    var play = h("button", null, "Play");
+    var slider = document.createElement("input");
+    slider.type = "range"; slider.min = 0; slider.max = panel.steps.length - 1;
+    slider.value = panel.steps.length - 1; slider.step = 1;
+    slider.setAttribute("aria-label", "Step through arrival instants");
+    controls.appendChild(play);
+    controls.appendChild(slider);
+    box.appendChild(controls);
+
+    var readout = h("div", "readout");
+    box.appendChild(readout);
+
+    function draw(index) {{
+      var step = panel.steps[index];
+      panel.cells.forEach(function (c) {{
+        var on = c.age >= step.age;
+        (map.nodes[key(c.lat, c.lng)] || []).forEach(function (node) {{
+          node.setAttribute("class",
+            "cell" + (on ? "" : " pending"));
+        }});
+      }});
+      step.cells.forEach(function (pair) {{
+        (map.nodes[key(pair[0], pair[1])] || []).forEach(function (node) {{
+          node.setAttribute("class", "cell entering");
+        }});
+      }});
+      readout.innerHTML = "";
+      var when = step.in_flood
+        ? "day " + step.after + " of the Flood year"
+        : "year " + (Math.round((panel.flood_end_age - step.age) * 10) / 10)
+          + " after the Flood";
+      var line = h("div");
+      line.appendChild(h("span", null, "Step " + (index + 1) + " of "
+        + panel.steps.length + ": "));
+      var b = h("b", null, step.age.toFixed(1) + " BP");
+      line.appendChild(b);
+      line.appendChild(h("span", null, " \\u2014 " + when
+        + ", from a secular age of "
+        + (step.secular / 1e6).toFixed(4) + " Ma."));
+      if (step.in_flood) line.appendChild(h("span", "flood", " In the Flood."));
+      readout.appendChild(line);
+      readout.appendChild(h("div", null,
+        "Adds " + step.cells.length + (step.cells.length === 1
+          ? " cell" : " cells") + "; " + step.occupied + " of "
+        + panel.cells.length + " occupied. "
+        + step.ties + (step.ties === 1 ? " pair shares" : " pairs share")
+        + " this instant."));
+    }}
+
+    slider.addEventListener("input", function () {{
+      stop(); draw(Number(slider.value));
+    }});
+
+    var timer = null;
+    function stop() {{
+      if (timer) {{ clearInterval(timer); timer = null; play.textContent = "Play"; }}
+    }}
+    play.addEventListener("click", function () {{
+      if (timer) {{ stop(); return; }}
+      if (Number(slider.value) >= panel.steps.length - 1) slider.value = 0;
+      draw(Number(slider.value));
+      play.textContent = "Pause";
+      timer = setInterval(function () {{
+        var next = Number(slider.value) + 1;
+        if (next >= panel.steps.length) {{ stop(); return; }}
+        slider.value = next; draw(next);
+      }}, 700);
+    }});
+
+    box.appendChild(h("h3", null, "Arrivals per year"));
+    box.appendChild(buildStrip(panel));
+    var legend = h("div", "legend");
+    var grad = h("span");
+    grad.innerHTML = '<span class="swatch" style="background:'
+      + 'linear-gradient(90deg,#2b3a67,#3f8f9d,#e0a33e)"></span> earliest '
+      + '\\u2192 latest';
+    legend.appendChild(grad);
+    var flood = h("span");
+    flood.innerHTML = '<span class="swatch" style="background:#9b3d2e">'
+      + '</span> inside the Flood year';
+    legend.appendChild(flood);
+    legend.appendChild(h("span", null,
+      "hatched: bracket wider than a quarter of the window"));
+    box.appendChild(legend);
+
+    draw(panel.steps.length - 1);
+    return box;
+  }}
+
+  var host = document.getElementById("panels");
+  D.panels.forEach(function (p) {{ host.appendChild(buildPanel(p)); }});
+
+  var regionHost = document.getElementById("regions");
+  D.panels.forEach(function (panel) {{
+    regionHost.appendChild(h("h3", null, panel.label));
+    regionHost.appendChild(table(panel.regions, [
+      ["Region", function (r) {{ return D.regions[r.region] || r.region; }}],
+      ["Cells", function (r) {{ return r.cells; }}],
+      ["Earliest cell (BP)", function (r) {{
+        return r.earliest === null ? "\\u2014" : r.earliest.toFixed(1); }}],
+      ["Median cell (BP)", function (r) {{
+        return r.median === null ? "\\u2014" : r.median.toFixed(1); }}],
+      ["Latest cell (BP)", function (r) {{
+        return r.latest === null ? "\\u2014" : r.latest.toFixed(1); }}]
+    ]));
+  }});
+}})();
+</script>
+</html>
+"""
+
+
+# -------------------------------------------------------------------- build
+
+def build() -> str:
+    """The page, as a string. Pure: same inputs, same bytes."""
+    from card import __version__
+    from card.grid import load_occurrences
+
+    for path in (OCCURRENCES, LAND, PRESETS):
+        if not path.exists():
+            raise BuildError(f"missing input: {path}")
+
+    dataset = load_occurrences(OCCURRENCES)
+    land = json.loads(LAND.read_text(encoding="utf-8"))
+    presets = json.loads(PRESETS.read_text(encoding="utf-8"))
+    panels = [panel(key, presets, dataset) for key in BOUNDARIES]
+    return render(panels, dataset, land, __version__)
+
+
+def main(argv: Optional[Sequence[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--check", action="store_true",
+                        help="rebuild and fail if the committed page differs")
+    parser.add_argument("-o", "--output", type=Path, default=OUT,
+                        help=f"where to write (default: {OUT})")
+    args = parser.parse_args(argv)
+
+    try:
+        text = build()
+    except BuildError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+
+    if args.check:
+        if not args.output.exists():
+            print(f"STALE  {args.output} is missing; run build.py",
+                  file=sys.stderr)
+            return 1
+        if args.output.read_text(encoding="utf-8") != text:
+            print(f"STALE  {args.output} differs from what build.py produces; "
+                  f"run build.py", file=sys.stderr)
+            return 1
+        print(f"{args.output.name} is current ({len(text):,} bytes)")
+        return 0
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(text, encoding="utf-8")
+    print(f"wrote {args.output} ({len(text):,} bytes)")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

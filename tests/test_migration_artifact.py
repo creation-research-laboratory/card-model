@@ -1,0 +1,275 @@
+"""
+analysis/proboscidea_migration/build.py: the static page.
+
+The page is committed, so the test that matters is `--check`: it rebuilds from
+the committed occurrence dataset, the committed coastline and the repository's
+presets, and fails if the bytes differ. That is what makes the artifact a pure
+function of its inputs rather than something someone once ran.
+
+The rest check the projection, which is the only real geometry in the
+generator, and that the page carries the things section 7 requires it to say.
+Nothing here opens a browser: the page's behaviour is in its data, and its
+data comes from `card.grid`, which `test_grid.py` and
+`test_characterization.py` cover.
+"""
+
+import importlib.util
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILD = ROOT / "analysis" / "proboscidea_migration" / "build.py"
+PAGE = ROOT / "analysis" / "proboscidea_migration" / "out" / "index.html"
+LAND = ROOT / "analysis" / "data" / "land-110m.json"
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location("build_migration", BUILD)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+bp = _load()
+
+
+@pytest.fixture(scope="module")
+def payload():
+    """The JSON the page carries, which is the page's whole state."""
+    text = PAGE.read_text(encoding="utf-8")
+    match = re.search(
+        r'<script id="card-data" type="application/json">(.*?)</script>',
+        text, re.S)
+    assert match, "the page no longer carries its data as JSON"
+    return json.loads(match.group(1))
+
+
+# --------------------------------------------------------------- the build
+
+def test_the_committed_page_is_what_build_produces():
+    """`--check`, the one that makes the artifact reproducible. If this fails
+    after a model or data change, rerun build.py in the same commit."""
+    assert bp.main(["--check"]) == 0
+
+
+def test_the_page_is_self_contained():
+    """No network: no CDN, no tiles, no external stylesheet or script."""
+    text = PAGE.read_text(encoding="utf-8")
+    assert "<script src=" not in text
+    assert "<link " not in text
+    external = [url for url in re.findall(r'https?://[^\s"\'<)]+', text)
+                # The SVG namespace is an identifier, not a fetch.
+                if url != "http://www.w3.org/2000/svg"]
+    allowed = ("https://paleobiodb.org/", "https://www.naturalearthdata.com/")
+    assert all(url.startswith(allowed) for url in external), external
+
+
+def test_the_page_carries_no_build_timestamp():
+    """Deliberately: it would say nothing the retrieval time does not, and it
+    would make the artifact differ from itself on every run."""
+    text = PAGE.read_text(encoding="utf-8")
+    assert "no build timestamp" in text
+    stamps = re.findall(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}", text)
+    # The only timestamp is the dataset's own retrieval time.
+    assert set(stamps) == {"2026-12-09T00:21:47"}
+
+
+def test_build_writes_where_it_is_told(tmp_path):
+    out = tmp_path / "page.html"
+    assert bp.main(["-o", str(out)]) == 0
+    assert out.read_text(encoding="utf-8") == PAGE.read_text(encoding="utf-8")
+
+
+def test_check_fails_on_a_stale_page(tmp_path):
+    out = tmp_path / "page.html"
+    out.write_text("<!DOCTYPE html>stale\n", encoding="utf-8")
+    assert bp.main(["--check", "-o", str(out)]) == 1
+
+
+def test_check_fails_when_the_page_is_missing(tmp_path):
+    assert bp.main(["--check", "-o", str(tmp_path / "nothing.html")]) == 1
+
+
+# ---------------------------------------------------------- the projection
+
+@pytest.mark.parametrize("lng, expected", [
+    (0.0, 0.0),
+    (54.0, 54.0),        # Oman stays put
+    (160.0, 160.0),      # easternmost Asian cell
+    (-172.0, 188.0),     # westernmost North American cell, shifted east
+    (-100.0, 260.0),
+    (-30.0, -30.0),      # the meridian itself is not shifted
+    (-30.1, 329.9),
+])
+def test_the_shift_puts_beringia_in_the_middle(lng, expected):
+    assert bp.shift(lng) == pytest.approx(expected)
+
+
+def test_asia_ends_left_of_where_north_america_begins():
+    """Which is the whole reason for the shift: unshifted, the two continents
+    the Bering crossing connects sit at opposite edges of the image."""
+    assert bp.shift(160.0) < bp.shift(-172.0)
+    assert bp.shift(-172.0) - bp.shift(160.0) == pytest.approx(28.0)
+
+
+def test_a_ring_crossing_the_shift_meridian_is_split():
+    """Otherwise it is drawn as a band straight across the map. The ring
+    crosses twice, so the two end fragments join into one piece and nothing
+    is lost."""
+    ring = [[-40.0, 10.0], [-20.0, 10.0], [-20.0, 0.0], [-40.0, 0.0]]
+    pieces = bp.split_at_meridian(ring)
+    assert pieces == [[[320.0, 0.0], [320.0, 10.0]],
+                      [[-20.0, 10.0], [-20.0, 0.0]]]
+    assert sum(len(p) for p in pieces) == len(ring)
+
+
+def test_a_ring_that_does_not_cross_is_left_alone():
+    ring = [[10.0, 10.0], [20.0, 10.0], [20.0, 0.0], [10.0, 0.0]]
+    assert bp.split_at_meridian(ring) == [[[10.0, 10.0], [20.0, 10.0],
+                                           [20.0, 0.0], [10.0, 0.0]]]
+
+
+def test_no_land_path_wraps_across_the_map():
+    """The invariant is per edge, not per path: Antarctica legitimately spans
+    every longitude, so a wide path is not a bug, but a single edge jumping
+    most of the way across the image is one."""
+    land = json.loads(LAND.read_text(encoding="utf-8"))
+    paths = bp.land_paths(land)
+    assert len(paths) >= len(land["polygons"])
+    limit = 180.0 * bp.SCALE
+    for path in paths:
+        xs = [float(p.split(",")[0]) for p in
+              path[1:-1].replace("M", "").split("L")]
+        assert all(abs(b - a) < limit for a, b in zip(xs, xs[1:])), path[:60]
+
+
+def test_splitting_keeps_every_vertex():
+    """The fragments a naive split drops are real coastline: Greenland
+    crosses the shift meridian four times."""
+    land = json.loads(LAND.read_text(encoding="utf-8"))
+    for ring in land["polygons"]:
+        kept = sum(len(piece) for piece in bp.split_at_meridian(ring))
+        assert kept == len(ring), ring[0]
+
+
+def test_the_coastline_is_public_domain_and_says_where_it_came_from():
+    land = json.loads(LAND.read_text(encoding="utf-8"))
+    assert land["source"]["license"] == "public domain"
+    assert land["source"]["dataset"] == "ne_110m_land"
+    assert land["source"]["url"].startswith("https://www.naturalearthdata.com/")
+
+
+# ------------------------------------------------------------- the content
+
+def test_both_calibrations_are_on_the_page(payload):
+    assert [p["key"] for p in payload["panels"]] == ["kpg", "nq"]
+    labels = [p["label"] for p in payload["panels"]]
+    assert "Cretaceous-Paleogene" in labels[0]
+    assert "Neogene-Quaternary" in labels[1]
+
+
+def test_the_two_panels_are_different_objects(payload):
+    """§2.4: K/Pg is a migration map, N/Q is 47% burial during the Flood."""
+    kpg, nq = payload["panels"]
+    assert (kpg["layout"], kpg["in_flood"]) == ("post_flood", 0)
+    assert (nq["layout"], nq["in_flood"]) == ("split", 319)
+    assert kpg["pairs"] == nq["pairs"] == 675
+    assert kpg["out_of_range"] == nq["out_of_range"] == 0
+
+
+def test_the_steps_are_the_distinct_instants(payload):
+    """§2.5: 61 steps, the largest filling 60 of the 334 cells."""
+    for panel in payload["panels"]:
+        assert len(panel["steps"]) == 61
+        assert len(panel["cells"]) == 334
+        assert max(len(s["cells"]) for s in panel["steps"]) == 60
+        assert panel["steps"][-1]["occupied"] == 334
+        ages = [s["age"] for s in panel["steps"]]
+        assert ages == sorted(ages, reverse=True)
+
+
+def test_in_flood_cells_are_marked_so_they_cannot_read_as_very_early(payload):
+    kpg, nq = payload["panels"]
+    assert not any(c["in_flood"] for c in kpg["cells"])
+    assert any(c["in_flood"] for c in nq["cells"])
+
+
+def test_wide_bracket_cells_are_marked(payload):
+    """§2.6: a cell whose bracket exceeds a quarter of the window has no
+    meaningful place in the sequence, so the page hatches it."""
+    for panel in payload["panels"]:
+        wide = [c for c in panel["cells"] if c["wide"]]
+        assert wide, "no cell is marked wide; the threshold is not working"
+        assert len(wide) < len(panel["cells"])
+
+
+def test_the_region_tables_carry_the_cline(payload):
+    """§2.7, the headline result."""
+    kpg = payload["panels"][0]
+    assert [r["region"] for r in kpg["regions"]] == ["AFR", "ASI", "NOA"]
+    assert [r["cells"] for r in kpg["regions"]] == [66, 124, 144]
+    assert [r["earliest"] for r in kpg["regions"]] == [4370.7, 4238.9, 4089.1]
+
+
+def test_the_earliest_cells_are_african(payload):
+    kpg = payload["panels"][0]
+    first = kpg["cells"][:12]
+    assert sum(1 for c in first if c["region"] == "AFR") == 11
+    assert first[0]["taxon"] == "Eritherium azzouzorum"
+
+
+def test_the_caveats_are_above_the_maps_not_below_them():
+    """§7: the number travels further than the method."""
+    text = PAGE.read_text(encoding="utf-8")
+    assert text.index("What this does and does not show") < text.index(
+        'id="panels"')
+    for claim in [
+        "no migration rate is measured",
+        "There are 61 steps",
+        "There are no arrows on this map",
+        "Europe is out of scope, not empty",
+        "not rotated to any",
+        "138 of 334 cells rest on a single",
+    ]:
+        assert claim in text, claim
+
+
+def test_the_page_names_its_sources_and_its_review_state():
+    text = PAGE.read_text(encoding="utf-8")
+    assert "Creative Commons CC0" in text
+    assert "txn:43230" in text
+    assert "Natural Earth 1:110m land" in text
+    assert "have not been reviewed by" in text or "reviewed by\na person" in text
+
+
+def test_the_page_says_the_cline_does_not_survive_nq():
+    """The comparison the artifact exists to make. At N/Q the three leading
+    edges are 0.1 years apart instead of 281.6, because 142 of 334 cells are
+    first occupied during the Flood year -- so the headline result is a
+    consequence of where the contact is placed, not a fact about fossils."""
+    text = PAGE.read_text(encoding="utf-8")
+    assert "The ordering survives only under K/Pg" in text
+    assert "281.6 years apart" in text
+    assert "0.1 years apart" in text
+    assert "37 days" in text
+    assert "142 of 334 cells are first" in text
+    assert "not a fact about the fossils" in text
+
+
+def test_the_two_panels_report_their_own_in_flood_cell_counts(payload):
+    kpg, nq = payload["panels"]
+    assert sum(1 for c in kpg["cells"] if c["in_flood"]) == 0
+    assert sum(1 for c in nq["cells"] if c["in_flood"]) == 142
+    assert sum(1 for s in nq["steps"] if s["in_flood"]) == 45
+
+
+def test_the_nq_leading_edges_are_a_tenth_of_a_year_apart(payload):
+    kpg, nq = payload["panels"]
+    def spread(panel):
+        ages = [r["earliest"] for r in panel["regions"]]
+        return round(max(ages) - min(ages), 1)
+    assert spread(kpg) == 281.6
+    assert spread(nq) == 0.1
