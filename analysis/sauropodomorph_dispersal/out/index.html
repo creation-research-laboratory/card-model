@@ -12,6 +12,7 @@
   --page: #fbfbfc; --card: #ffffff; --sea: #eef3f8; --land: #ded9cf;
   --landline: #c3bcae; --early: #2c5f8a; --late: #c0442c; --warn: #a3321c;
   --signal: #2c5f8a; --noise: #b9b2a6;
+  --exp-early: #2f7d4f; --exp-late: #d9a227;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink);
@@ -68,6 +69,10 @@ tr.uncounted td { color: var(--faint); }
 svg { display: block; width: 100%; height: auto; }
 .coast { fill: var(--land); stroke: var(--landline); stroke-width: 0.5; }
 .cell { stroke: rgba(255,255,255,0.6); stroke-width: 0.4; }
+/* A mark is a transient event -- most steps have one or two among several
+   hundred cells -- so it is drawn a little larger with a dark edge, or a
+   reader stepping through would never find it. */
+.cell.exposed { stroke: #1b1d21; stroke-width: 1.1; }
 .controls { display: flex; align-items: center; gap: 12px; margin: 10px 0 4px; }
 .controls button { font: inherit; font-size: 14px; padding: 6px 14px;
   cursor: pointer; background: var(--ink); color: #fff; border: 0;
@@ -84,8 +89,10 @@ svg { display: block; width: 100%; height: auto; }
               color: var(--faint); }
 .legend { display: flex; align-items: center; gap: 10px; font-size: 13px;
           color: var(--muted); margin: 14px 0 0; flex-wrap: wrap; }
-.ramp { width: 160px; height: 10px; border-radius: 5px;
+.ramp { width: 140px; height: 10px; border-radius: 5px;
         background: linear-gradient(90deg, var(--early), var(--late)); }
+.ramp.exposure { background: linear-gradient(90deg, var(--exp-early),
+                 var(--exp-late)); }
 .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px;
           vertical-align: -1px; }
 details.caveats { border: 1px solid var(--rule); border-radius: 10px;
@@ -133,14 +140,38 @@ uncertainty in the dates that produced it.</p>
 <div id="panels"></div>
 
 <div class="legend">
-  <span>day 0</span><span class="ramp"></span><span>day 365</span>
-  <span>&mdash; the same scale on both maps.</span>
+  <span>burial</span><span>day 0</span><span class="ramp"></span>
+  <span>day 365</span>
+  <span>&mdash; a bone: the ground need not have been dry.</span>
+</div>
+<div class="legend">
+  <span><b>tracks or nests</b></span><span>day 0</span>
+  <span class="ramp exposure"></span><span>day 365</span>
+  <span>&mdash; <b>the ground was exposed</b>.</span>
 </div>
 <div class="legend">
   <span><span class="swatch" style="background:#ded9cf"></span> land at the
   step&rsquo;s nearest reconstruction</span>
   <span><span class="swatch" style="background:#2c5f8a;opacity:0.45"></span>
   faded: bracket wider than a quarter of the window</span>
+  <span><span class="swatch" style="background:#2f7d4f;outline:1px solid #1b1d21"></span>
+  a mark is drawn larger and outlined: it is a moment, not a state</span>
+</div>
+
+<div class="card">
+<p style="margin:0 0 8px"><strong>Why two colour ramps.</strong> A trackway
+records an animal walking on a surface and a nest records eggs laid on one,
+so both require that surface to have been exposed above water, however
+briefly. A bone requires nothing of the sort: a carcass can be deposited
+under water, and can have travelled. So the green-to-gold cells say something
+about water level that the blue-to-red ones do not.</p>
+<p class="note" style="margin:0">214 trackway and 198 eggshell
+occurrences mark <b>129 of the 340 cells</b> (38%)
+— but only at the step where that evidence sits, never afterwards. A trackway
+dates one moment: the animal crossed that surface then. Exposure at that
+instant is not exposure at the next, so the mark does not persist, and a cell
+can be green at one step and blue again at the following one.
+<b data-fill="marks"></b> marks fall on <b data-fill="instants"></b>.</p>
 </div>
 
 <h2>When each region begins</h2>
@@ -176,6 +207,18 @@ the model.</li>
 <li><b>This is burial, not range.</b> A cell marks where the Flood is
 modelled to have laid a sauropodomorph down — where a carcass came to rest,
 possibly after transport, not where the animal lived.</li>
+<li><b>Exposure is evidence about one place at one instant, not about the
+whole map and not about a span.</b> A trackway says that patch of ground was
+out of the water while the animal crossed it; it says nothing about the next
+cell, nothing about how long, and nothing about the next step — which is why
+the mark is drawn once and not carried forward. The marks run from
+<b data-fill="exposureWindow"></b>, so they are not confined to one phase of
+the year.</li>
+<li><b>A mark is drawn at the nearest step, which is not always its own.</b>
+A step is an instant at which some cell is first occupied, so later evidence
+in an already-occupied cell has no step of its own: most marks land exactly
+on one and the rest are moved by at most <b data-fill="markSnap"></b>,
+against a median dating bracket of <b data-fill="bracketOnly"></b>.</li>
 <li><b>340 cells over eight regions is a sparse map.</b> Empty ground
 usually means no sampled terrestrial section, not no animals.
 <b data-fill="singleCell"></b> cells take their earliest burial from a single
@@ -220,6 +263,7 @@ function view(panel) {
       lat: cell.lat, lng: cell.lng, taxon: cell.taxon, region: cell.region,
       occurrences: cell.occurrences, taxa: cell.taxa, period: cell.period,
       secular: cell.secular, day: panel.cellDays[i], bracket: bracket,
+      exposureKinds: cell.exposureKinds, exposureTaxa: cell.exposureTaxa,
       wide: bracket !== null && bracket > D.wideBracket * panel.daySpan
     };
   });
@@ -235,11 +279,20 @@ function view(panel) {
 
 var state = { chronology: null, step: {}, timer: {} };
 
-function colour(day) {
+// Two ramps, both running dark-cool to light-warm with the day, so time
+// still reads inside each family while the families stay apart by hue.
+// Blue-to-red is an ordinary burial; green-to-gold means the cell carries a
+// trackway or a nest, which needs ground that was exposed above water.
+var RAMPS = {
+  burial: [[44, 95, 138], [192, 68, 44]],
+  exposure: [[47, 125, 79], [217, 162, 39]]
+};
+
+function colour(day, ramp) {
   var t = Math.max(0, Math.min(1, day / D.floodDays));
-  var a = [44, 95, 138], b = [192, 68, 44];
-  return "rgb(" + a.map(function (v, i) {
-    return Math.round(v + (b[i] - v) * t);
+  var pair = RAMPS[ramp || "burial"];
+  return "rgb(" + pair[0].map(function (v, i) {
+    return Math.round(v + (pair[1][i] - v) * t);
   }).join(",") + ")";
 }
 
@@ -254,21 +307,36 @@ function draw(panel, joined, index) {
   for (var p = 0; p < slice.length; p++) {
     parts.push('<path class="coast" d="' + slice[p] + '"/>');
   }
-  var shown = 0;
+  var shown = 0, marked = 0;
+  var here = {};
+  (D.stepMarks[index] || []).forEach(function (i) { here[i] = true; });
   for (var c = 0; c < joined.cells.length; c++) {
     var cell = joined.cells[c];
     if (cell.day > step.day + 1e-9) continue;
     shown++;
-    var x = (cell.lng - D.view.west) * D.scale;
-    var y = (D.view.north - cell.lat - D.cellDegrees) * D.scale;
-    parts.push('<rect class="cell" x="' + x.toFixed(1) + '" y="' + y.toFixed(1)
-      + '" width="' + size.toFixed(1) + '" height="' + size.toFixed(1)
-      + '" fill="' + colour(cell.day) + '"'
+    // Marked at THIS step only, never from it onwards. A trackway dates one
+    // moment -- the animal crossed that surface then -- and says nothing
+    // about the next instant, so exposure is not carried forward.
+    var exposed = here[c] === true;
+    if (exposed) marked++;
+    var grow = exposed ? 1.6 : 0;
+    var x = (cell.lng - D.view.west) * D.scale - grow;
+    var y = (D.view.north - cell.lat - D.cellDegrees) * D.scale - grow;
+    var box = size + 2 * grow;
+    parts.push('<rect class="cell' + (exposed ? " exposed" : "")
+      + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1)
+      + '" width="' + box.toFixed(1) + '" height="' + box.toFixed(1)
+      + '" fill="'
+      + colour(cell.day, exposed ? "exposure" : "burial") + '"'
       + (cell.wide ? ' opacity="0.45"' : '')
       + '><title>' + cell.taxon + " \u2014 " + fmtDay(cell.day) + ", "
       + cell.secular + " Ma (" + (cell.period || "?") + "), " + cell.region
       + ", " + cell.occurrences + " occurrence"
-      + (cell.occurrences === 1 ? "" : "s") + '</title></rect>');
+      + (cell.occurrences === 1 ? "" : "s")
+      + (exposed ? " \u00b7 " + cell.exposureKinds.join(" and ") + " ("
+         + cell.exposureTaxa.join(", ") + "): ground exposed at this step"
+         : "")
+      + '</title></rect>');
   }
   parts.push("</svg>");
 
@@ -287,6 +355,7 @@ function draw(panel, joined, index) {
       + (step.period ? " \u00b7 " + step.period : "") + "</span>"
       + "<span>coastline <b>" + step.sliceAge + " Ma</b></span>"
       + "<span><b>" + shown + "</b> cells buried</span>"
+      + "<span><b>" + marked + "</b> with tracks or nests</span>"
   };
 }
 
@@ -376,7 +445,12 @@ function render() {
   var fills = {
     spreadOnly: kpg.spread.toFixed(2) + " days",
     bracketOnly: kpg.medianBracket.toFixed(2) + " days",
-    singleCell: D.singleCell
+    singleCell: D.singleCell,
+    marks: String(kpg.exposureMarks),
+    instants: kpg.exposureInstants + " of the " + D.steps.length + " steps",
+    markSnap: kpg.markSnap.toFixed(2) + " days",
+    exposureWindow: fmtDay(kpg.exposureFirstDay) + " to "
+      + fmtDay(kpg.exposureLastDay)
   };
   Object.keys(fills).forEach(function (key) {
     var nodes = document.querySelectorAll('[data-fill="' + key + '"]');

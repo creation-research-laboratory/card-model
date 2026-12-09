@@ -178,9 +178,11 @@ UNIDENTIFIED = frozenset({"sp.", "spp.", "indet.", "informal"})
 
 SPEC_KEYS = {"label", "taxon_id", "taxon_name", "class", "rank", "continents",
              "basis_excluded", "cell_degrees", "paleomodel",
-             "include_unplaced", "compress", "envtype", "min_age_ma"}
+             "include_unplaced", "compress", "envtype", "min_age_ma",
+             "record_kind"}
 REQUIRED_SPEC_KEYS = SPEC_KEYS - {"class", "paleomodel", "include_unplaced",
-                                  "compress", "envtype", "min_age_ma"}
+                                  "compress", "envtype", "min_age_ma",
+                                  "record_kind"}
 
 #: PBDB's depositional-environment groups, for the `envtype` parameter. A
 #: clade that lived on land still collects marine-hosted occurrences -- a
@@ -206,9 +208,41 @@ POINT_CHUNK = 2000
 #: Keys a `paleomodel` spec entry may carry.
 PALEOMODEL_KEYS = {"model", "anchor_plate", "pbdb_crosscheck"}
 
+#: What PBDB's `flg` says an occurrence is, where a dataset asks for it.
+#:
+#: The distinction is physical, not taxonomic. A trackway records an animal
+#: walking on a surface and a nest records eggs laid on one, so both require
+#: that surface to have been exposed above water, however briefly. A bone
+#: requires nothing of the sort: a carcass can be deposited under water and
+#: can have travelled. For a Flood model that makes track and nest cells
+#: evidence about water level, which is why they are worth separating and
+#: why `record_kind` is opt-in rather than always on.
+#:
+#: `I` marks an ichnotaxon and `F` a form taxon. On the sauropodomorph
+#: dataset the split is exact: all 214 ichnotaxa are footprint genera
+#: (Brontopodus, Otozoum, Eosauropus ...) and all 198 form taxa are eggshell
+#: genera, every one of them an `-oolithus`. `IF` is both and reads as a
+#: track, since a footprint named parataxonomically is still a footprint.
+KINDS = ("body", "track", "nest")
+
+
+def fossil_kind(record: Dict[str, Any]) -> str:
+    flags = str(record.get("flg") or "")
+    if "I" in flags:
+        return "track"
+    if "F" in flags:
+        return "nest"
+    return "body"
+
+
 #: Fields copied onto every output row, in output order.
 ROW_FIELDS = ("id", "taxon_id", "taxon", "lat", "lng", "basis", "precision",
               "continent", "cc2", "early", "late", "interval")
+
+#: The same, for a dataset that records what kind of evidence each row is.
+KIND_ROW_FIELDS = ("id", "taxon_id", "taxon", "lat", "lng", "basis",
+                   "precision", "kind", "continent", "cc2", "early", "late",
+                   "interval")
 
 #: The same, for a dataset with a paleomodel: `lat`/`lng` hold the
 #: reconstructed position and the modern one travels beside it. card.grid
@@ -294,7 +328,7 @@ def validate_spec(key: str, spec: Dict[str, Any]) -> Dict[str, Any]:
             raise DatasetError(
                 f"{key}: paleomodel.pbdb_crosscheck must be one of "
                 f"{', '.join(PALEOMODELS)}, got {cross!r}")
-    for flag in ("include_unplaced", "compress"):
+    for flag in ("include_unplaced", "compress", "record_kind"):
         if flag in spec and not isinstance(spec[flag], bool):
             raise DatasetError(f"{key}: {flag} must be true or false")
     env = spec.get("envtype")
@@ -899,6 +933,7 @@ def convert(spec: Dict[str, Any], snapshot: Dict[str, Any],
             "lng": lng,
             "basis": basis,
             "precision": precision,
+            **({"kind": fossil_kind(record)} if spec.get("record_kind") else {}),
             "continent": continent,
             "cc2": record.get("cc2"),
             "early": early,
@@ -968,6 +1003,10 @@ def convert(spec: Dict[str, Any], snapshot: Dict[str, Any],
 
     paleo = paleomodel_block(spec, snapshot, gaps) if model else None
     fields = PALEO_ROW_FIELDS if model else ROW_FIELDS
+    if spec.get("record_kind"):
+        fields = tuple(f for f in fields if f != "kind")
+        at = fields.index("precision") + 1
+        fields = fields[:at] + ("kind",) + fields[at:]
 
     return {
         "$comment": [
@@ -1041,6 +1080,10 @@ def convert(spec: Dict[str, Any], snapshot: Dict[str, Any],
             # The recommendation to keep these depends on how many there are,
             # so the count belongs in the file and not only in a plan.
             "unknown_basis": sum(1 for r in rows if r["basis"] == UNKNOWN),
+            # Track and nest cells are evidence that the ground was exposed;
+            # a reader needs the mix before reading a map that marks them.
+            **({"by_kind": dict(sorted(Counter(r["kind"] for r in rows).items()))}
+               if spec.get("record_kind") else {}),
             # A taxon in one country cannot show movement between countries,
             # which is the cheapest warning about what the data can support
             # that does not need a grid.

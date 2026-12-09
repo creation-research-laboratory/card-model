@@ -126,7 +126,10 @@ ARRIVAL_BINS: Tuple[Tuple[float, Optional[float]], ...] = tuple(
 _OCC_KEYS = frozenset({
     "id", "taxon", "taxon_id", "lat", "lng", "early", "late", "label",
     # Written by the fetch tool for review, carried through unread.
-    "basis", "precision", "continent", "cc2", "interval",
+    # `kind` is body / track / nest.  This module does not read it, but the
+    # distinction is physical rather than taxonomic: a trackway or a nest
+    # needs the ground to have been exposed above water, and a bone does not.
+    "basis", "precision", "kind", "continent", "cc2", "interval",
     # Present when the dataset's coordinates are reconstructed: `lat`/`lng`
     # are then the paleo-position and these the modern one.  This module
     # grids `lat`/`lng` and never reads these, so a paleo dataset cannot be

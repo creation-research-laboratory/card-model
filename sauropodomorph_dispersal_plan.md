@@ -296,16 +296,32 @@ populations.** A region's leading edge is the earliest of its (taxon, cell)
 page quoted 5.91 days where §2.5 and `test_characterization.py` say 5.49.
 Both are now the pairs', and a test asserts it.
 
-**Backed out: splitting the record by kind of evidence.** PBDB flags
+**Added after review: tracks and nests marked as exposure evidence.** The
+distinction came back, for a reason I had not had. A trackway records an
+animal walking on a surface and a nest records eggs laid on one, so both
+require that surface to have been exposed above water; a bone does not. That
+makes 214 trackway and 198 eggshell occurrences, touching 129 of the 340
+cells, evidence about *water level* rather than about taxonomy — which is
+what the artifact is for.
+
+**And the mark is an event, not a state.** A trackway dates one moment and
+says nothing about the next, so a cell is marked at the step its evidence
+sits on and nowhere else, and can be marked at one step and ordinary at the
+following one. The marks are shared across panels (`stepMarks`) rather than
+stored as a day per cell, so persisting them is not expressible.
+
+**What was backed out first, and why the second attempt is different.** PBDB flags
 ichnotaxa and form taxa, and the clade's 1,635 occurrences are 1,204 body
 fossils, 214 trackways and 198 form taxa, mostly eggshell. Measured
 separately they give different orderings — tracks spread the leading edges
 over 9.4 days against the bones' 6.0 — which looked like a finding worth
 building on.
 
-It is not what this artifact is for. For a dispersal question, *any* evidence
-that a taxon was in a cell is evidence that it was in that cell; a footprint,
-an egg and a bone all say the same thing about presence. Splitting them is
-qualitative categorisation of the data, which is a different exercise. The
-field was removed and the three datasets restored to their committed bytes —
-which also kept two open pull requests free of churn.
+That was the wrong reason. For a *presence* question — which is what the
+dispersal test rests on — any evidence that a taxon was in a cell is evidence
+that it was in that cell; a footprint, an egg and a bone say the same thing.
+Splitting them on those grounds is qualitative categorisation, and it was
+rightly rejected. The field came back only once there was a physical
+inference attached to it, and `record_kind` is opt-in so the marine and
+proboscidean datasets, where no such inference exists, keep their committed
+bytes.

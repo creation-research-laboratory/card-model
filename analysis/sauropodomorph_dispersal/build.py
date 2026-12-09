@@ -68,6 +68,14 @@ WIDE_BRACKET = 0.25
 
 DAYS_PER_YEAR = 365.25
 
+#: The kinds of evidence that require the ground to have been exposed above
+#: water, however briefly: an animal has to walk on a surface to leave a
+#: trackway, and eggs have to be laid on one.  A bone requires nothing of the
+#: sort -- a carcass can be deposited under water, and can have travelled.
+#: So these cells say something about water level that the others do not,
+#: and the map draws them in their own colours.
+EXPOSURE_KINDS = ("track", "nest")
+
 TITLE = "Sauropodomorph burial order in the Flood year"
 
 #: Phanerozoic periods spanned by the clade, as (name, base, top) in Ma,
@@ -133,8 +141,29 @@ FLOOD_DAY_BINS = (0.0, 20.0, 30.0, 40.0, 50.0, 60.0, 75.0, 90.0, 110.0,
                   130.0, 150.0, 170.0, 190.0, 220.0, 260.0, 310.0, 365.25)
 
 
+def kinds_by_taxon(occ_doc: Dict[str, Any]) -> Dict[str, str]:
+    """Which kind of evidence each taxon is, from the raw dataset.
+
+    `card.grid` carries `kind` through unread, so it never reaches an
+    `Occurrence`.  Reading it by taxon is sound because the kinds are
+    parataxonomic: an ichnogenus names footprints and an oogenus names
+    eggshell, so no taxon in this dataset carries two kinds, and the build
+    asserts that rather than assuming it.
+    """
+    kinds: Dict[str, str] = {}
+    for row in occ_doc["occurrences"]:
+        kind = row.get("kind")
+        if kind is None:
+            continue
+        if kinds.setdefault(row["taxon"], kind) != kind:
+            raise SystemExit(
+                f"{row['taxon']!r} is recorded as both {kinds[row['taxon']]!r} "
+                f"and {kind!r}; the per-taxon lookup is not sound")
+    return kinds
+
+
 def panel(key: str, presets: Dict[str, Any], dataset, coastlines: Dict[str, Any],
-          chronology_key: str,
+          chronology_key: str, kinds: Dict[str, str],
           order: Optional[List[Tuple[float, float]]] = None) -> Dict[str, Any]:
     """Everything one map panel needs, as plain JSON-able values."""
     from card.grid import (arrival_bins, cell_frames, first_arrival_by_label,
@@ -162,6 +191,19 @@ def panel(key: str, presets: Dict[str, Any], dataset, coastlines: Dict[str, Any]
     def day_of(true_age: float) -> float:
         return days_after_onset(true_age, chronology)
 
+    # Every instant at which a cell carries evidence that its ground was
+    # exposed -- not the first and not a span.  A trackway dates one moment:
+    # the animal crossed that surface then.  It says nothing about the next
+    # instant, so the mark is drawn at its own step and nowhere else.
+    exposure: Dict[Tuple[float, float], List[Dict[str, Any]]] = {}
+    for arrival in placed:
+        kind = kinds.get(arrival.taxon)
+        if kind not in EXPOSURE_KINDS:
+            continue
+        pair = (arrival.cell.lat, arrival.cell.lng)
+        exposure.setdefault(pair, []).append(
+            {"age": arrival.true_age, "kind": kind, "taxon": arrival.taxon})
+
     cells: Dict[Tuple[float, float], Dict[str, Any]] = {}
     for arrival in placed:
         pair = (arrival.cell.lat, arrival.cell.lng)
@@ -187,6 +229,9 @@ def panel(key: str, presets: Dict[str, Any], dataset, coastlines: Dict[str, Any]
             }
     for pair, cell in cells.items():
         cell["taxa"] = taxa_in[pair]
+        marks = exposure.get(pair, [])
+        cell["exposureKinds"] = sorted({m["kind"] for m in marks})
+        cell["exposureTaxa"] = sorted({m["taxon"] for m in marks})
         del cell["exact"]
 
     if order is None:
@@ -241,6 +286,31 @@ def panel(key: str, presets: Dict[str, Any], dataset, coastlines: Dict[str, Any]
 
     days = [c["day"] for c in ordered]
     day_span = max(max(days) - min(days), 1e-9)
+
+    # Which cells carry exposure evidence at which step. The step order is
+    # the same in every panel (the build asserts it), and an arrival lands on
+    # the same step whatever the calibration, so this is shared rather than
+    # per-panel: only the step's date moves.
+    #
+    # A step is an instant at which some cell is FIRST occupied, so a later
+    # arrival in an already-occupied cell has no step of its own: 208 of the
+    # 218 exposure arrivals land exactly on one and the other 10 are snapped
+    # to the nearest, by at most 1.71 days against a 5.49-day median dating
+    # bracket. `markSnap` records the worst of it so the page can say so.
+    index_of = {pair: i for i, pair in enumerate(order)}
+    step_days = [s["day"] for s in steps]
+    step_marks: List[List[int]] = [[] for _ in steps]
+    snap = 0.0
+    for pair, marks in exposure.items():
+        for mark in marks:
+            day = day_of(mark["age"])
+            at = min(range(len(step_days)), key=lambda i: abs(step_days[i] - day))
+            snap = max(snap, abs(step_days[at] - day))
+            step_marks[at].append(index_of[pair])
+    step_marks = [sorted(set(s)) for s in step_marks]
+
+    marked = [c for c in ordered if c["exposureKinds"]]
+    exposure_days = [s["day"] for i, s in enumerate(steps) if step_marks[i]]
     bins = arrival_bins(arrivals, chronology, flood_bins=FLOOD_DAY_BINS)
 
     return {
@@ -269,6 +339,13 @@ def panel(key: str, presets: Dict[str, Any], dataset, coastlines: Dict[str, Any]
         "ratio": (None if not median_bracket
                   else round(spread / median_bracket, 2)),
         "countedRegions": len(counted),
+        "exposureCells": len(marked),
+        "exposureMarks": sum(len(s) for s in step_marks),
+        "exposureFirstDay": round(min(exposure_days), 2) if marked else None,
+        "exposureLastDay": round(max(exposure_days), 2) if marked else None,
+        "exposureInstants": len([s for s in step_marks if s]),
+        "markSnap": round(snap, 2),
+        "stepMarks": step_marks,
         "wideCells": sum(1 for c in ordered if c["bracket"] is not None
                          and c["bracket"] > WIDE_BRACKET * day_span),
         "order": order,
@@ -298,12 +375,16 @@ def shared_tables(panels: Sequence[Dict[str, Any]]) -> Dict[str, Any]:
     """
     base = panels[0]
     return {
+        # exposureKind and exposureTaxon are shared: which evidence marks a
+        # cell does not depend on the calibration, only when it does.
         "cells": [{k: c[k] for k in ("lat", "lng", "taxon", "region",
-                                     "occurrences", "taxa", "secular", "period")}
+                                     "occurrences", "taxa", "secular", "period",
+                                     "exposureKinds", "exposureTaxa")}
                   for c in base["cells"]],
         "steps": [{k: s[k] for k in ("secular", "period", "slice", "sliceAge",
                                      "cells", "ties", "occupied")}
                   for s in base["steps"]],
+        "stepMarks": base["stepMarks"],
     }
 
 
@@ -321,6 +402,7 @@ PAGE = """<!DOCTYPE html>
   --page: #fbfbfc; --card: #ffffff; --sea: #eef3f8; --land: #ded9cf;
   --landline: #c3bcae; --early: #2c5f8a; --late: #c0442c; --warn: #a3321c;
   --signal: #2c5f8a; --noise: #b9b2a6;
+  --exp-early: #2f7d4f; --exp-late: #d9a227;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--page); color: var(--ink);
@@ -377,6 +459,10 @@ tr.uncounted td { color: var(--faint); }
 svg { display: block; width: 100%; height: auto; }
 .coast { fill: var(--land); stroke: var(--landline); stroke-width: 0.5; }
 .cell { stroke: rgba(255,255,255,0.6); stroke-width: 0.4; }
+/* A mark is a transient event -- most steps have one or two among several
+   hundred cells -- so it is drawn a little larger with a dark edge, or a
+   reader stepping through would never find it. */
+.cell.exposed { stroke: #1b1d21; stroke-width: 1.1; }
 .controls { display: flex; align-items: center; gap: 12px; margin: 10px 0 4px; }
 .controls button { font: inherit; font-size: 14px; padding: 6px 14px;
   cursor: pointer; background: var(--ink); color: #fff; border: 0;
@@ -393,8 +479,10 @@ svg { display: block; width: 100%; height: auto; }
               color: var(--faint); }
 .legend { display: flex; align-items: center; gap: 10px; font-size: 13px;
           color: var(--muted); margin: 14px 0 0; flex-wrap: wrap; }
-.ramp { width: 160px; height: 10px; border-radius: 5px;
+.ramp { width: 140px; height: 10px; border-radius: 5px;
         background: linear-gradient(90deg, var(--early), var(--late)); }
+.ramp.exposure { background: linear-gradient(90deg, var(--exp-early),
+                 var(--exp-late)); }
 .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px;
           vertical-align: -1px; }
 details.caveats { border: 1px solid var(--rule); border-radius: 10px;
@@ -442,14 +530,38 @@ uncertainty in the dates that produced it.</p>
 <div id="panels"></div>
 
 <div class="legend">
-  <span>day 0</span><span class="ramp"></span><span>day 365</span>
-  <span>&mdash; the same scale on both maps.</span>
+  <span>burial</span><span>day 0</span><span class="ramp"></span>
+  <span>day 365</span>
+  <span>&mdash; a bone: the ground need not have been dry.</span>
+</div>
+<div class="legend">
+  <span><b>tracks or nests</b></span><span>day 0</span>
+  <span class="ramp exposure"></span><span>day 365</span>
+  <span>&mdash; <b>the ground was exposed</b>.</span>
 </div>
 <div class="legend">
   <span><span class="swatch" style="background:#ded9cf"></span> land at the
   step&rsquo;s nearest reconstruction</span>
   <span><span class="swatch" style="background:#2c5f8a;opacity:0.45"></span>
   faded: bracket wider than a quarter of the window</span>
+  <span><span class="swatch" style="background:#2f7d4f;outline:1px solid #1b1d21"></span>
+  a mark is drawn larger and outlined: it is a moment, not a state</span>
+</div>
+
+<div class="card">
+<p style="margin:0 0 8px"><strong>Why two colour ramps.</strong> A trackway
+records an animal walking on a surface and a nest records eggs laid on one,
+so both require that surface to have been exposed above water, however
+briefly. A bone requires nothing of the sort: a carcass can be deposited
+under water, and can have travelled. So the green-to-gold cells say something
+about water level that the blue-to-red ones do not.</p>
+<p class="note" style="margin:0">__TRACKS__ trackway and __NESTS__ eggshell
+occurrences mark <b>__EXPOSURE__ of the __CELLS__ cells</b> (__EXPOSUREPCT__%)
+— but only at the step where that evidence sits, never afterwards. A trackway
+dates one moment: the animal crossed that surface then. Exposure at that
+instant is not exposure at the next, so the mark does not persist, and a cell
+can be green at one step and blue again at the following one.
+<b data-fill="marks"></b> marks fall on <b data-fill="instants"></b>.</p>
 </div>
 
 <h2>When each region begins</h2>
@@ -485,6 +597,18 @@ the model.</li>
 <li><b>This is burial, not range.</b> A cell marks where the Flood is
 modelled to have laid a sauropodomorph down — where a carcass came to rest,
 possibly after transport, not where the animal lived.</li>
+<li><b>Exposure is evidence about one place at one instant, not about the
+whole map and not about a span.</b> A trackway says that patch of ground was
+out of the water while the animal crossed it; it says nothing about the next
+cell, nothing about how long, and nothing about the next step — which is why
+the mark is drawn once and not carried forward. The marks run from
+<b data-fill="exposureWindow"></b>, so they are not confined to one phase of
+the year.</li>
+<li><b>A mark is drawn at the nearest step, which is not always its own.</b>
+A step is an instant at which some cell is first occupied, so later evidence
+in an already-occupied cell has no step of its own: most marks land exactly
+on one and the rest are moved by at most <b data-fill="markSnap"></b>,
+against a median dating bracket of <b data-fill="bracketOnly"></b>.</li>
 <li><b>__CELLS__ cells over eight regions is a sparse map.</b> Empty ground
 usually means no sampled terrestrial section, not no animals.
 <b data-fill="singleCell"></b> cells take their earliest burial from a single
@@ -529,6 +653,7 @@ function view(panel) {
       lat: cell.lat, lng: cell.lng, taxon: cell.taxon, region: cell.region,
       occurrences: cell.occurrences, taxa: cell.taxa, period: cell.period,
       secular: cell.secular, day: panel.cellDays[i], bracket: bracket,
+      exposureKinds: cell.exposureKinds, exposureTaxa: cell.exposureTaxa,
       wide: bracket !== null && bracket > D.wideBracket * panel.daySpan
     };
   });
@@ -544,11 +669,20 @@ function view(panel) {
 
 var state = { chronology: null, step: {}, timer: {} };
 
-function colour(day) {
+// Two ramps, both running dark-cool to light-warm with the day, so time
+// still reads inside each family while the families stay apart by hue.
+// Blue-to-red is an ordinary burial; green-to-gold means the cell carries a
+// trackway or a nest, which needs ground that was exposed above water.
+var RAMPS = {
+  burial: [[44, 95, 138], [192, 68, 44]],
+  exposure: [[47, 125, 79], [217, 162, 39]]
+};
+
+function colour(day, ramp) {
   var t = Math.max(0, Math.min(1, day / D.floodDays));
-  var a = [44, 95, 138], b = [192, 68, 44];
-  return "rgb(" + a.map(function (v, i) {
-    return Math.round(v + (b[i] - v) * t);
+  var pair = RAMPS[ramp || "burial"];
+  return "rgb(" + pair[0].map(function (v, i) {
+    return Math.round(v + (pair[1][i] - v) * t);
   }).join(",") + ")";
 }
 
@@ -563,21 +697,36 @@ function draw(panel, joined, index) {
   for (var p = 0; p < slice.length; p++) {
     parts.push('<path class="coast" d="' + slice[p] + '"/>');
   }
-  var shown = 0;
+  var shown = 0, marked = 0;
+  var here = {};
+  (D.stepMarks[index] || []).forEach(function (i) { here[i] = true; });
   for (var c = 0; c < joined.cells.length; c++) {
     var cell = joined.cells[c];
     if (cell.day > step.day + 1e-9) continue;
     shown++;
-    var x = (cell.lng - D.view.west) * D.scale;
-    var y = (D.view.north - cell.lat - D.cellDegrees) * D.scale;
-    parts.push('<rect class="cell" x="' + x.toFixed(1) + '" y="' + y.toFixed(1)
-      + '" width="' + size.toFixed(1) + '" height="' + size.toFixed(1)
-      + '" fill="' + colour(cell.day) + '"'
+    // Marked at THIS step only, never from it onwards. A trackway dates one
+    // moment -- the animal crossed that surface then -- and says nothing
+    // about the next instant, so exposure is not carried forward.
+    var exposed = here[c] === true;
+    if (exposed) marked++;
+    var grow = exposed ? 1.6 : 0;
+    var x = (cell.lng - D.view.west) * D.scale - grow;
+    var y = (D.view.north - cell.lat - D.cellDegrees) * D.scale - grow;
+    var box = size + 2 * grow;
+    parts.push('<rect class="cell' + (exposed ? " exposed" : "")
+      + '" x="' + x.toFixed(1) + '" y="' + y.toFixed(1)
+      + '" width="' + box.toFixed(1) + '" height="' + box.toFixed(1)
+      + '" fill="'
+      + colour(cell.day, exposed ? "exposure" : "burial") + '"'
       + (cell.wide ? ' opacity="0.45"' : '')
       + '><title>' + cell.taxon + " \\u2014 " + fmtDay(cell.day) + ", "
       + cell.secular + " Ma (" + (cell.period || "?") + "), " + cell.region
       + ", " + cell.occurrences + " occurrence"
-      + (cell.occurrences === 1 ? "" : "s") + '</title></rect>');
+      + (cell.occurrences === 1 ? "" : "s")
+      + (exposed ? " \\u00b7 " + cell.exposureKinds.join(" and ") + " ("
+         + cell.exposureTaxa.join(", ") + "): ground exposed at this step"
+         : "")
+      + '</title></rect>');
   }
   parts.push("</svg>");
 
@@ -596,6 +745,7 @@ function draw(panel, joined, index) {
       + (step.period ? " \\u00b7 " + step.period : "") + "</span>"
       + "<span>coastline <b>" + step.sliceAge + " Ma</b></span>"
       + "<span><b>" + shown + "</b> cells buried</span>"
+      + "<span><b>" + marked + "</b> with tracks or nests</span>"
   };
 }
 
@@ -685,7 +835,12 @@ function render() {
   var fills = {
     spreadOnly: kpg.spread.toFixed(2) + " days",
     bracketOnly: kpg.medianBracket.toFixed(2) + " days",
-    singleCell: D.singleCell
+    singleCell: D.singleCell,
+    marks: String(kpg.exposureMarks),
+    instants: kpg.exposureInstants + " of the " + D.steps.length + " steps",
+    markSnap: kpg.markSnap.toFixed(2) + " days",
+    exposureWindow: fmtDay(kpg.exposureFirstDay) + " to "
+      + fmtDay(kpg.exposureLastDay)
   };
   Object.keys(fills).forEach(function (key) {
     var nodes = document.querySelectorAll('[data-fill="' + key + '"]');
@@ -786,24 +941,30 @@ def build() -> Tuple[str, str]:
     coastlines = json.loads(COASTLINES.read_text(encoding="utf-8"))
     dataset = load_occurrences(OCCURRENCES)
     occ_doc = json.loads(OCCURRENCES.read_text(encoding="utf-8"))
+    kinds = kinds_by_taxon(occ_doc)
 
     panels: List[Dict[str, Any]] = []
     order: Optional[List[Tuple[float, float]]] = None
     for chronology_key in CHRONOLOGIES:
         for boundary in BOUNDARIES:
             built = panel(boundary, presets, dataset, coastlines,
-                          chronology_key, order)
+                          chronology_key, kinds, order)
             order = built["order"]
             panels.append(built)
 
     base = panels[0]
     for other in panels[1:]:
         for field in ("taxon", "region", "occurrences", "taxa", "secular",
-                      "period", "lat", "lng"):
+                      "period", "lat", "lng", "exposureKinds", "exposureTaxa"):
             if [c[field] for c in base["cells"]] != [c[field] for c in other["cells"]]:
                 raise SystemExit(
                     f"{other['key']}: cells disagree with {base['key']} on "
                     f"{field!r}; the panels cannot share one cell table")
+        if base["stepMarks"] != other["stepMarks"]:
+            raise SystemExit(
+                f"{other['key']}: exposure marks fall on different steps than "
+                f"{base['key']}; they are shared and must not depend on the "
+                "calibration")
         for field in ("secular", "period", "slice", "cells", "ties", "occupied"):
             if [s[field] for s in base["steps"]] != [s[field] for s in other["steps"]]:
                 raise SystemExit(
@@ -834,6 +995,7 @@ def build() -> Tuple[str, str]:
         "coastAges": [float(coastlines["slices"][i]["age"]) for i in used],
         "cells": tables["cells"],
         "steps": tables["steps"],
+        "stepMarks": tables["stepMarks"],
         "singleCell": f"{sum(1 for c in base['cells'] if c['occurrences'] == 1):,}",
         "chronologies": [
             [key, presets["chronologies"][key]["label"],
@@ -845,7 +1007,9 @@ def build() -> Tuple[str, str]:
                 "key", "boundary", "chronology", "label", "boundarySecular",
                 "chronologyLabel", "provisional", "floodEndAge", "floodDays",
                 "firstDay", "lastDay", "daySpan", "spread", "medianBracket",
-                "ratio", "countedRegions", "wideCells", "bins", "regions")}
+                "ratio", "countedRegions", "wideCells", "bins", "regions",
+                "exposureCells", "exposureMarks", "exposureInstants",
+                "exposureFirstDay", "exposureLastDay", "markSnap")}
             | {
                 "cellDays": [c["day"] for c in p["cells"]],
                 "cellBrackets": [c["bracket"] for c in p["cells"]],
@@ -863,6 +1027,10 @@ def build() -> Tuple[str, str]:
         "__SEARCH__": SEARCH_TEXT,
         "__DATA__": DATA_NAME,
         "__CELLS__": f"{len(base['cells']):,}",
+        "__EXPOSURE__": f"{base['exposureCells']:,}",
+        "__EXPOSUREPCT__": f"{100 * base['exposureCells'] / len(base['cells']):.0f}",
+        "__TRACKS__": f"{occ_doc['review']['by_kind']['track']:,}",
+        "__NESTS__": f"{occ_doc['review']['by_kind']['nest']:,}",
         "__MINCELLS__": str(MIN_CELLS_FOR_SPREAD),
         "__COUNTED__": str(base["countedRegions"]),
         "__SLICES__": str(len(used)),
