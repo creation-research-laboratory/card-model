@@ -978,3 +978,33 @@ def test_card_grid_reports_problems_without_a_traceback(run_config, capsys,
     argv = ["grid", str(OCCS), "--config", str(run_config), *args]
     assert card_main(argv) == 2
     assert message in capsys.readouterr().err
+
+
+def test_csv_says_when_its_coordinates_are_reconstructed():
+    """A CSV of paleo cells that did not say so would be read as modern
+    places, which for a clade spanning hundreds of millions of years is tens
+    of degrees out.  The line appears only when there is a model to name, so
+    a present-day dataset's CSV is unchanged."""
+    from card.grid import load_occurrences, to_csv
+    from card.calibrate import solve_flood_rate
+    from card.chronology import DEFAULT_CHRONOLOGY
+    from pathlib import Path
+
+    data = Path(__file__).resolve().parents[1] / "analysis" / "data"
+    model = solve_flood_rate(
+        pre_flood_secular_age=540e6, post_flood_secular_age=66e6,
+        ice_age_secular_age=11500.0, chronology=DEFAULT_CHRONOLOGY).model
+
+    paleo = to_csv(model, DEFAULT_CHRONOLOGY,
+                   load_occurrences(data / "ammonoidea-occs.json.gz"),
+                   table="regions")
+    line = [l for l in paleo.splitlines() if l.startswith("# coordinates:")]
+    assert len(line) == 1
+    assert "RECONSTRUCTED" in line[0]
+    assert "paleomap" in line[0]
+    assert "GPlates Web Service" in line[0]
+
+    modern = to_csv(model, DEFAULT_CHRONOLOGY,
+                    load_occurrences(data / "proboscidea-occs.json"),
+                    table="regions")
+    assert "# coordinates:" not in modern
