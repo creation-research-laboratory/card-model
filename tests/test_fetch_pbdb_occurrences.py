@@ -46,6 +46,25 @@ REF = "pbdb/testclade-occs.snapshot.json.gz"
 IN_AFR = {"lat": "0.0", "lng": "20.0"}
 IN_NOA = {"lat": "40.0", "lng": "-100.0"}
 
+#: The same clade, asking for reconstructed coordinates and the two extra
+#: passes that make a fetch worldwide.
+PALEO_SPEC = {**SPEC, "include_unplaced": True, "paleomodel": {
+    "model": "paleomap", "anchor_plate": 0, "pbdb_crosscheck": "scotese"}}
+
+#: PBDB's own model descriptions, as `config.json?show=pgmodels` returns them.
+PGMODELS = [{"cfg": "pgm", "cod": "scotese", "lbl": "Scotese",
+             "dsc": "Scotese, C.R., 2021. An Atlas of Paleogeographic Maps."},
+            {"cfg": "pgm", "cod": "gplates", "lbl": "GPlates", "dsc": "Wright"}]
+
+#: What PBDB adds to a record when asked to reconstruct it. Only the
+#: cross-check reads these: the dataset's own coordinates come from GWS.
+PALEO = {"pm1": "scotese", "ps1": "mid", "pln": -131.34, "pla": -59.28,
+         "gpl": "813"}
+
+#: Where the stand-in GWS puts a point: 1 degree north of PBDB's answer, so
+#: a test can tell the two apart and the cross-check has something to measure.
+GWS_LAT, GWS_LNG = -58.28, -131.34
+
 
 def occ(oid, name="Genus species", **fields):
     """A PBDB occurrence record; a field passed as None is left out."""
@@ -65,13 +84,68 @@ def taxon_record(spec=SPEC, **fields):
     return record
 
 
-def snap(by_continent, spec=SPEC, taxon=None):
-    """A snapshot from {continent: [records]}; missing continents get none."""
+def _reconstruction(spec, record_groups, reconstructed):
+    """A stand-in GWS reconstruction pass covering every record given.
+
+    Mirrors what `reconstruct` builds: one entry per age, the points sent
+    stored beside the response. `reconstructed` overrides the position for a
+    named (lng, lat); anything else lands at GWS_LNG/GWS_LAT.
+    """
+    by_age = {}
+    for records in record_groups:
+        for r in records:
+            if r.get("lat") is None or r.get("eag") is None:
+                continue
+            age = fp.recon_age(r)
+            point = (round(float(r["lng"]), 4), round(float(r["lat"]), 4))
+            if point not in by_age.setdefault(age, []):
+                by_age[age].append(point)
+    entries = []
+    for age in sorted(by_age):
+        points = by_age[age]
+        url, fields = fp.reconstruct_request(spec, age, points)
+        coords = [list((reconstructed or {}).get(p, (GWS_LNG, GWS_LAT)))
+                  for p in points]
+        entries.append({
+            "request": url, "age": age, "model": fields["model"],
+            "anchor_plate_id": fields["anchor_plate_id"],
+            "points": [list(p) for p in points],
+            "body": json.dumps({"type": "MultiPoint", "coordinates": coords}),
+        })
+    return entries
+
+
+def snap(by_continent, spec=SPEC, taxon=None, roster=None, unplaced=None,
+         pgmodels=PGMODELS, reconstructed=None):
+    """A snapshot from {continent: [records]}; missing continents get none.
+
+    `roster` is a list of occurrence ids the clade has anywhere and
+    `unplaced` a list of records fetched by id, together standing in for the
+    two passes `include_unplaced` adds.
+    """
+    extra = {}
+    if spec.get("paleomodel"):
+        extra["reconstruction"] = _reconstruction(
+            spec, list(by_continent.values()) + [unplaced or []], reconstructed)
+    if fp._crosscheck(spec):
+        extra["pgmodels_request"] = fp.pgmodels_url()
+        extra["pgmodels_body"] = json.dumps({"records": pgmodels})
+    if roster is not None:
+        extra["roster_request"] = fp.roster_url(spec)
+        extra["roster_body"] = json.dumps(
+            {"records": [{"oid": oid} for oid in roster]})
+    if unplaced is not None:
+        extra["unplaced"] = [{
+            "request": fp.unplaced_url(spec, [r["oid"] for r in unplaced]),
+            "body": json.dumps({"data_license": "Creative Commons CC0",
+                                "records": unplaced}),
+        }]
     return {
         "format": fp.SNAPSHOT_FORMAT,
         "retrieved": "2026-12-09T00:00:00Z",
         "taxon_request": fp.taxon_url(spec),
         "taxon_body": json.dumps({"records": [taxon or taxon_record(spec)]}),
+        **extra,
         "lists": {
             continent: {
                 "request": fp.occs_url(spec, continent),
@@ -83,8 +157,8 @@ def snap(by_continent, spec=SPEC, taxon=None):
     }
 
 
-def convert(by_continent, spec=SPEC, taxon=None):
-    return fp.convert(spec, snap(by_continent, spec, taxon), REF)
+def convert(by_continent, spec=SPEC, taxon=None, **kwargs):
+    return fp.convert(spec, snap(by_continent, spec, taxon, **kwargs), REF)
 
 
 # ------------------------------------------------------------- the filters
@@ -186,7 +260,7 @@ def test_rows_are_sorted_by_id_so_a_refetch_diffs_by_row():
 
 
 def test_an_occurrence_in_two_continents_responses_is_an_error():
-    with pytest.raises(fp.DatasetError, match="more than one"):
+    with pytest.raises(fp.DatasetError, match="kept more than once"):
         convert({"AFR": [occ("occ:1")], "NOA": [occ("occ:1", **IN_NOA)]})
 
 
@@ -518,3 +592,360 @@ def test_bundled_dataset_keeps_africas_unknown_basis_rows():
     assert unknown["AFR"] == 533
     assert unknown["EUR"] == 53
     assert unknown["SOA"] == 16
+
+
+# --------------------------------------------- reconstructed coordinates
+
+def test_paleomodel_makes_lat_lng_the_reconstructed_position():
+    """The whole point of the paleo path: what card.grid grids is the
+    reconstructed position, with the modern one carried beside it.
+
+    card.grid cells on lat/lng and never reads modern_lat/modern_lng, so this
+    ordering is the safety rule -- a paleo dataset cannot be gridded on
+    modern coordinates by accident."""
+    doc = convert({"AFR": [occ("occ:1", **PALEO)]}, PALEO_SPEC,
+                  roster=["occ:1"], unplaced=[])
+    row = doc["occurrences"][0]
+    assert (row["lat"], row["lng"]) == (GWS_LAT, GWS_LNG)
+    assert (row["modern_lat"], row["modern_lng"]) == (0.0, 20.0)
+
+
+def test_the_position_comes_from_the_service_not_from_pbdb():
+    """PBDB publishes its own `scotese` reconstruction and the stand-in GWS
+    here deliberately disagrees with it. The dataset must take the service's
+    answer, because that is what the coastlines are drawn from."""
+    doc = convert({"AFR": [occ("occ:1", **PALEO)]}, PALEO_SPEC,
+                  roster=["occ:1"], unplaced=[])
+    assert doc["occurrences"][0]["lat"] != PALEO["pla"]
+    assert doc["occurrences"][0]["lat"] == GWS_LAT
+
+
+def test_a_dataset_without_a_paleomodel_writes_no_paleo_fields():
+    """The proboscidean dataset must not grow empty columns."""
+    doc = convert({"AFR": [occ("occ:1")]})
+    assert set(doc["occurrences"][0]) == set(fp.ROW_FIELDS)
+    assert "paleomodel" not in doc
+
+
+def test_a_point_the_service_cannot_place_is_dropped_and_named():
+    """GWS answers an unplaceable point with a 999.99 sentinel, not an error.
+    Read as a position it would be a plausible spot in the Pacific."""
+    doc = convert({"AFR": [occ("occ:1", **PALEO), occ("occ:2", lat="1.0", **PALEO)]},
+                  PALEO_SPEC, roster=["occ:1", "occ:2"], unplaced=[],
+                  reconstructed={(20.0, 1.0): (999.99, 999.99)})
+    assert doc["filtering"]["dropped"] == {"no reconstructed position": 1}
+    assert [row["id"] for row in doc["occurrences"]] == ["occ:1"]
+
+
+def test_a_truncated_reconstruction_response_is_an_error():
+    """Positions are read back by position, so a response that lost a point
+    would silently shift every later one."""
+    snapshot = snap({"AFR": [occ("occ:1", **PALEO)]}, PALEO_SPEC,
+                    roster=["occ:1"], unplaced=[])
+    snapshot["reconstruction"][0]["body"] = json.dumps(
+        {"type": "MultiPoint", "coordinates": []})
+    with pytest.raises(fp.DatasetError, match="positions for"):
+        fp.convert(PALEO_SPEC, snapshot, REF)
+
+
+def test_the_continent_box_is_checked_on_the_modern_coordinates():
+    """A Devonian occurrence's paleo-position is nowhere near the continent it
+    is filed under, so boxing the reconstructed coordinate would throw the
+    whole dataset away. The paleo point here is in the Southern Ocean."""
+    doc = convert({"NOA": [occ("occ:1", **{**IN_NOA, **PALEO})]},
+                  PALEO_SPEC, roster=["occ:1"], unplaced=[])
+    assert doc["filtering"]["dropped"] == {}
+    assert doc["occurrences"][0]["lat"] == GWS_LAT
+
+
+def test_the_paleomodel_block_carries_the_services_attribution():
+    """EarthByte's data is CC BY 3.0, which permits this redistribution only
+    with attribution, so the file has to carry it."""
+    doc = convert({"AFR": [occ("occ:1", **PALEO)]}, PALEO_SPEC,
+                  roster=["occ:1"], unplaced=[])
+    block = doc["paleomodel"]
+    assert block["model"] == "paleomap"
+    assert block["anchor_plate"] == 0
+    assert block["service"]["license"] == \
+        "Creative Commons Attribution 3.0 Unported"
+    assert "earthbyte" in block["service"]["cite"].lower()
+
+
+def test_the_crosscheck_measures_the_gap_to_pbdbs_own_answer():
+    """The reason for taking coordinates from the service is that PBDB's
+    answer for the same model name differs; the file records by how much."""
+    doc = convert({"AFR": [occ("occ:1", **PALEO)]}, PALEO_SPEC,
+                  roster=["occ:1"], unplaced=[])
+    cross = doc["paleomodel"]["pbdb_crosscheck"]
+    assert cross["model"] == "scotese"
+    assert cross["compared"] == 1
+    # PBDB is one degree of latitude south of the stand-in service here.
+    assert cross["median_degrees"] == pytest.approx(1.0, abs=0.01)
+    assert "Atlas of Paleogeographic Maps" in cross["description"]
+
+
+def test_a_crosscheck_against_the_wrong_model_is_an_error():
+    """If PBDB ignored the pgm parameter the comparison is meaningless."""
+    with pytest.raises(fp.DatasetError, match="cross-check against"):
+        convert({"AFR": [occ("occ:1", **{**PALEO, "pm1": "gplates"})]},
+                PALEO_SPEC, roster=["occ:1"], unplaced=[])
+
+
+def test_a_crosscheck_with_no_pbdb_description_in_the_snapshot_is_an_error():
+    with pytest.raises(fp.DatasetError, match="no PBDB description"):
+        convert({"AFR": [occ("occ:1", **PALEO)]}, PALEO_SPEC,
+                roster=["occ:1"], unplaced=[], pgmodels=[])
+
+
+@pytest.mark.parametrize("bad, message", [
+    ("paleomap", "must be an object"),
+    ({"model": "paleomap", "era": 3}, "unknown key"),
+    ({"anchor_plate": 0}, "must name a GWS model"),
+    ({"model": "paleomap", "anchor_plate": "zero"}, "must be an integer"),
+    ({"model": "paleomap", "pbdb_crosscheck": "wegener"}, "must be one of"),
+])
+def test_a_malformed_paleomodel_is_rejected_by_the_spec(bad, message):
+    with pytest.raises(fp.DatasetError, match=message):
+        fp.validate_spec("x", {**SPEC, "paleomodel": bad})
+
+
+def test_every_record_with_a_coordinate_is_sent_for_reconstruction():
+    """The point list cannot depend on what survives filtering, or the fetch
+    and the build would be circular. A row dropped later is still sent."""
+    snapshot = snap({"AFR": [occ("occ:1", **PALEO),
+                             occ("occ:2", ids="sp.", lat="5.0", **PALEO)]},
+                    PALEO_SPEC, roster=[], unplaced=[])
+    sent = {tuple(p) for e in snapshot["reconstruction"] for p in e["points"]}
+    assert (20.0, 0.0) in sent and (20.0, 5.0) in sent
+
+
+def test_the_reconstruction_age_is_the_midpoint_of_the_bracket():
+    assert fp.recon_age({"eag": 100.0, "lag": 66.0}) == 83.0
+
+
+# ------------------------------------------- occurrences under no continent
+
+def test_an_occurrence_no_continent_pass_reached_is_recovered():
+    """PBDB files a few occurrences under no continent. They are kept, with a
+    null continent, and the roster says how the three sets compare."""
+    doc = convert({"AFR": [occ("occ:1", **PALEO)]}, PALEO_SPEC,
+                  roster=["occ:1", "occ:2"],
+                  unplaced=[occ("occ:2", **PALEO)])
+    assert [row["id"] for row in doc["occurrences"]] == ["occ:1", "occ:2"]
+    assert doc["occurrences"][1]["continent"] is None
+    assert doc["filtering"]["roster"] == {
+        "occurrences": 2,
+        "reached_by_continent": 1,
+        "recovered_unplaced": 1,
+        "unreachable": [],
+    }
+
+
+def test_an_unplaced_occurrence_is_filtered_by_the_same_rules():
+    """The recovery pass must not become a back door around the filters."""
+    doc = convert({"AFR": [occ("occ:1", **PALEO)]}, PALEO_SPEC,
+                  roster=["occ:1", "occ:2"],
+                  unplaced=[occ("occ:2", ids="sp.", **PALEO)])
+    assert doc["filtering"]["dropped"] == {"not identified to species": 1}
+    assert [row["id"] for row in doc["occurrences"]] == ["occ:1"]
+
+
+def test_an_occurrence_nothing_reached_is_named_not_hidden():
+    doc = convert({"AFR": [occ("occ:1", **PALEO)]}, PALEO_SPEC,
+                  roster=["occ:1", "occ:7"], unplaced=[])
+    assert doc["filtering"]["roster"]["unreachable"] == ["occ:7"]
+
+
+def test_an_unplaced_row_has_no_continent_box_to_fall_outside_of():
+    """With no continent there is no box, so a coordinate cannot be judged
+    against one -- the check passes rather than dropping the row."""
+    doc = convert({}, PALEO_SPEC, roster=["occ:2"],
+                  unplaced=[occ("occ:2", lat="47.0", lng="7.1", **PALEO)])
+    assert doc["filtering"]["dropped"] == {}
+    assert doc["occurrences"][0]["continent"] is None
+
+
+def _build_from(snapshot, tmp_path, spec=PALEO_SPEC):
+    """build() reads a snapshot file, so put one where it expects it."""
+    path = tmp_path / "x.snapshot.json.gz"
+    fp.write_snapshot(path, snapshot)
+    return fp.build(spec, path, REF)
+
+
+def test_a_spec_asking_for_unplaced_rows_needs_a_roster_in_the_snapshot(tmp_path):
+    """A spec that grew `include_unplaced` after its snapshot was taken must
+    say so, not quietly build a dataset missing those occurrences."""
+    stale = snap({"AFR": [occ("occ:1", **PALEO)]}, PALEO_SPEC)
+    assert "roster_body" not in stale
+    with pytest.raises(fp.DatasetError, match="has no roster"):
+        _build_from(stale, tmp_path)
+
+
+def test_a_spec_that_grew_a_paleomodel_needs_a_reconstruction(tmp_path):
+    fresh = snap({"AFR": [occ("occ:1", **PALEO)]}, PALEO_SPEC,
+                 roster=["occ:1"], unplaced=[])
+    del fresh["reconstruction"]
+    with pytest.raises(fp.DatasetError, match="has no reconstruction"):
+        _build_from(fresh, tmp_path)
+
+
+def test_a_snapshot_reconstructed_with_another_model_is_an_error(tmp_path):
+    """Changing the model in the spec must force a re-fetch, not quietly
+    relabel coordinates that came from a different rotation."""
+    stale = snap({"AFR": [occ("occ:1", **PALEO)]}, PALEO_SPEC,
+                 roster=["occ:1"], unplaced=[])
+    stale["reconstruction"][0]["model"] = "merdith2021"
+    with pytest.raises(fp.DatasetError, match="but the spec now asks for"):
+        _build_from(stale, tmp_path)
+
+
+def test_a_gzipped_dataset_round_trips_through_the_tool_and_card_grid(tmp_path):
+    """`compress` is only safe if both halves agree: --check reads the file
+    back through read_dataset, and card.grid loads it by suffix."""
+    from card.grid import load_occurrences
+    doc = convert({"AFR": [occ("occ:1", **PALEO)]}, PALEO_SPEC,
+                  roster=["occ:1"], unplaced=[])
+    text = fp.render(doc)
+    path = tmp_path / "x-occs.json.gz"
+    fp.write_dataset(path, text)
+    assert fp.read_dataset(path) == text
+    dataset = load_occurrences(path)
+    assert dataset.paleomodel["model"] == "paleomap"
+    assert (dataset.occurrences[0].lat, dataset.occurrences[0].modern_lat) \
+        == (GWS_LAT, 0.0)
+
+
+def test_paths_for_only_gzips_when_the_spec_says_so(tmp_path):
+    plain, _, _ = fp.paths_for(tmp_path, "proboscidea", SPEC)
+    zipped, _, _ = fp.paths_for(tmp_path, "ammonoidea", PALEO_SPEC | {"compress": True})
+    assert plain.name == "proboscidea-occs.json"
+    assert zipped.name == "ammonoidea-occs.json.gz"
+
+
+# -------------------------------- the bundled ammonoid dataset (worldwide)
+
+def ammonoid_doc():
+    import gzip
+    return json.loads(gzip.decompress(
+        (DATA / "ammonoidea-occs.json.gz").read_bytes()).decode("utf-8"))
+
+
+def test_ammonoid_dataset_funnel():
+    """ammonoidea_burial_plan.md section 2.1-2.2, measured rather than
+    extrapolated.  The plan estimated ~69,300 kept from an 8% sample; the
+    real figure is lower because 5,342 points have no reconstruction."""
+    doc = ammonoid_doc()
+    assert doc["filtering"]["records"] == 94705
+    assert doc["filtering"]["kept"] == 58590
+    assert doc["filtering"]["dropped"] == {
+        "accepted name not at species rank": 29828,
+        "coordinate basis based on political unit": 945,
+        "no reconstructed position": 5342,
+    }
+    assert doc["summary"]["taxa"] == 10890
+
+
+def test_ammonoid_dataset_is_worldwide_and_provably_complete():
+    """Section 8.1: a per-continent fetch cannot see occurrences PaleobioDB
+    files under no continent.  The roster pass settles it -- and its real
+    value is the last line, not the thirty rows: nothing is unreachable."""
+    roster = ammonoid_doc()["filtering"]["roster"]
+    assert roster == {
+        "occurrences": 94705,
+        "reached_by_continent": 94675,
+        "recovered_unplaced": 30,
+        "unreachable": [],
+    }
+
+
+def test_the_thirty_recovered_occurrences_all_fail_the_filters():
+    """Recorded because it would otherwise look like the pass did nothing.
+    It recovers thirty raw records and keeps none of them; what it buys is
+    the proof above that no occurrence is out of reach."""
+    doc = ammonoid_doc()
+    assert [row for row in doc["occurrences"] if row["continent"] is None] == []
+
+
+def test_all_nine_continents_are_present():
+    by_continent = ammonoid_doc()["summary"]["by_continent"]
+    assert set(by_continent) == {"AFR", "ASI", "ATA", "AUS", "EUR", "IOC",
+                                 "NOA", "OCE", "SOA"}
+    assert by_continent["EUR"] == 19617
+    assert by_continent["NOA"] == 15900
+
+
+def test_the_arctic_and_the_islands_survive_the_continent_boxes():
+    """The boxes were set for a tropical clade and dropped 1,029 ammonoid
+    occurrences as "outside their continent": 986 Greenland (North American,
+    but at 14W), 692 Svalbard (European, but above 72N), the Chatham Islands
+    (across the antimeridian), South Georgia and Cape Verde.  Nothing is
+    dropped on that ground now.
+
+    South Georgia and Cape Verde are still absent from the dataset, but on
+    other grounds: they are oceanic islands that the reconstruction says did
+    not exist at the time, so they have no paleo-position.  See
+    `test_the_unplaceable_occurrences_are_a_geographic_bias`."""
+    doc = ammonoid_doc()
+    assert "coordinates outside their continent" not in doc["filtering"]["dropped"]
+    assert doc["review"]["coordinates_outside_continent"] == []
+    kept = Counter(row["cc2"] for row in doc["occurrences"])
+    assert kept["GL"] == 667        # Greenland, past the old -52 east bound
+    assert kept["SJ"] == 364        # Svalbard, above the old 72N bound
+    assert kept["NZ"] == 123        # includes the Chathams, across 180
+    assert kept["NO"] == 32
+
+
+def test_the_unplaceable_occurrences_are_a_geographic_bias():
+    """5,342 occurrences have no reconstructed position, and they are not
+    scattered: 4,064 are European and 1,175 Asian, concentrated 150-250 Ma.
+
+    By country the loss is Hungary 3,159, Indonesia 509, Romania 407, Serbia
+    237, Japan 211, Turkey 144 -- the Alpine-Carpathian-Tethyan belt and the
+    western Pacific arcs.  These are accreted terranes that PALEOMAP's static
+    polygons do not assign to a plate, so the model cannot say where they
+    were.  That removes part of the richest Jurassic and Cretaceous ammonoid
+    record there is, which is a bias in the map and not a rounding loss, so
+    the page says so."""
+    doc = ammonoid_doc()
+    assert doc["filtering"]["dropped"]["no reconstructed position"] == 5342
+    # Hungary is the single largest loss; what survives of it is small.
+    kept = Counter(row["cc2"] for row in doc["occurrences"])
+    assert kept["HU"] < 400
+    assert kept["GS"] == 0 and kept["CV"] == 0
+
+
+def test_the_two_services_answers_for_one_model_diverge_by_half_a_planet():
+    """The measurement that decided where coordinates come from.
+
+    PaleobioDB and the GPlates Web Service both publish PALEOMAP.  Across
+    58,551 comparable occurrences the median gap is a third of a degree, but
+    the worst is 49 degrees of arc -- about 5,500 km, and twenty-five times
+    the 2-degree cell.  Taking points and coastlines from one service makes
+    the pairing exact instead of approximate."""
+    cross = ammonoid_doc()["paleomodel"]["pbdb_crosscheck"]
+    assert cross["model"] == "scotese"
+    assert cross["compared"] == 58551
+    assert cross["median_degrees"] == 0.332
+    assert cross["max_degrees"] == 49.2
+
+
+def test_the_ammonoid_dataset_declares_the_model_behind_its_coordinates():
+    """card.grid refuses a dataset with reconstructed coordinates and no
+    paleomodel; this is the other half, that the block says what it must."""
+    block = ammonoid_doc()["paleomodel"]
+    assert block["model"] == "paleomap"
+    assert block["anchor_plate"] == 0
+    assert block["reconstruction_age"] == "midpoint of each occurrence's bracket"
+    assert block["service"]["license"] == \
+        "Creative Commons Attribution 3.0 Unported"
+
+
+def test_the_ammonoid_dataset_loads_through_card_grid():
+    from card.grid import load_occurrences
+    dataset = load_occurrences(DATA / "ammonoidea-occs.json.gz")
+    assert len(dataset.occurrences) == 58590
+    assert dataset.rank == "species"
+    assert dataset.cell_degrees == 2
+    # Reconstructed positions reach both poles; the modern ones do not.
+    assert min(o.lat for o in dataset.occurrences) < -86.0
+    assert min(o.modern_lat for o in dataset.occurrences) > -77.0

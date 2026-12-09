@@ -127,11 +127,16 @@ _OCC_KEYS = frozenset({
     "id", "taxon", "taxon_id", "lat", "lng", "early", "late", "label",
     # Written by the fetch tool for review, carried through unread.
     "basis", "precision", "continent", "cc2", "interval",
+    # Present when the dataset's coordinates are reconstructed: `lat`/`lng`
+    # are then the paleo-position and these the modern one.  This module
+    # grids `lat`/`lng` and never reads these, so a paleo dataset cannot be
+    # gridded on modern coordinates by accident.
+    "modern_lat", "modern_lng",
 })
 _REQUIRED_OCC_KEYS = ("id", "taxon", "lat", "lng", "early", "late")
 _DATASET_KEYS = frozenset({
     "$comment", "schema", "label", "rank", "unit", "cell_degrees", "source",
-    "filtering", "summary", "review", "occurrences",
+    "filtering", "summary", "review", "occurrences", "paleomodel",
 })
 _REQUIRED_DATASET_KEYS = ("schema", "label", "unit", "occurrences")
 
@@ -203,6 +208,10 @@ class Occurrence:
             unique between databases and sometimes not within one.
         label: A region tag carried through to the arrival tables, such as a
             continent.  Not read by this module beyond grouping.
+        modern_lat: Present-day latitude, when `lat` is a reconstructed
+            paleo-latitude.  Carried for provenance and never gridded -- see
+            `cell_for`, which reads `lat`/`lng` only.
+        modern_lng: Present-day longitude, under the same rule.
     """
 
     id: str
@@ -213,6 +222,8 @@ class Occurrence:
     late: float
     taxon_id: Optional[str] = None
     label: Optional[str] = None
+    modern_lat: Optional[float] = None
+    modern_lng: Optional[float] = None
 
     def __post_init__(self):
         where = f"occurrence {self.id!r}" if isinstance(self.id, str) \
@@ -231,6 +242,24 @@ class Occurrence:
                 f"{lng!r}")
         object.__setattr__(self, "lat", lat)
         object.__setattr__(self, "lng", lng)
+        if (self.modern_lat is None) != (self.modern_lng is None):
+            raise ValueError(
+                f"{where}: modern_lat and modern_lng must be given together "
+                f"or both left out, got {self.modern_lat!r} and "
+                f"{self.modern_lng!r}")
+        if self.modern_lat is not None:
+            m_lat = _real(self.modern_lat, f"{where}: modern_lat")
+            m_lng = _real(self.modern_lng, f"{where}: modern_lng")
+            if not -90.0 <= m_lat <= 90.0:
+                raise ValueError(
+                    f"{where}: modern_lat must be between -90 and 90 "
+                    f"degrees, got {m_lat!r}")
+            if not -180.0 <= m_lng <= 180.0:
+                raise ValueError(
+                    f"{where}: modern_lng must be between -180 and 180 "
+                    f"degrees, got {m_lng!r}")
+            object.__setattr__(self, "modern_lat", m_lat)
+            object.__setattr__(self, "modern_lng", m_lng)
         early = _real(self.early, f"{where}: early")
         late = _real(self.late, f"{where}: late")
         if late < 0.0:
@@ -369,6 +398,12 @@ class OccurrenceDataset:
             re-gridding never needs a re-fetch.
         unit: The unit the source file was in, one of `card.ranges.UNITS`.
         source: Provenance, carried through unread.
+        paleomodel: The rotation model behind the coordinates, when they are
+            reconstructed rather than present-day.  Carried through unread,
+            but *required* if any occurrence has a `modern_lat`: a reader
+            must never be handed reconstructed positions without being told
+            which model produced them, since published models disagree by
+            more than a grid cell.
     """
 
     label: str
@@ -377,6 +412,7 @@ class OccurrenceDataset:
     cell_degrees: float = DEFAULT_CELL_DEGREES
     unit: str = "yr"
     source: Optional[Dict[str, Any]] = None
+    paleomodel: Optional[Dict[str, Any]] = None
 
     def __post_init__(self):
         object.__setattr__(self, "label", _text(self.label, "label"))
@@ -408,6 +444,20 @@ class OccurrenceDataset:
             raise ValueError(
                 f"source must be an object or null, got "
                 f"{type(self.source).__name__}")
+        if self.paleomodel is not None and not isinstance(self.paleomodel, dict):
+            raise ValueError(
+                f"paleomodel must be an object or null, got "
+                f"{type(self.paleomodel).__name__}")
+        if self.paleomodel is None:
+            reconstructed = [o.id for o in occurrences
+                             if o.modern_lat is not None]
+            if reconstructed:
+                raise ValueError(
+                    f"dataset {self.label!r} has reconstructed coordinates "
+                    f"({len(reconstructed)} occurrence(s), first "
+                    f"{reconstructed[0]!r}) but declares no paleomodel; "
+                    "published rotation models disagree by more than a grid "
+                    "cell, so the model has to be stated.")
 
     @property
     def taxa(self) -> Tuple[str, ...]:
@@ -497,6 +547,8 @@ def parse_occurrences(doc: Mapping[str, Any]) -> OccurrenceDataset:
             early=_real(row["early"], f"{where}: early") * scale,
             late=_real(row["late"], f"{where}: late") * scale,
             label=label,
+            modern_lat=row.get("modern_lat"),
+            modern_lng=row.get("modern_lng"),
         ))
 
     return OccurrenceDataset(
@@ -507,20 +559,32 @@ def parse_occurrences(doc: Mapping[str, Any]) -> OccurrenceDataset:
         unit=unit,
         source=dict(doc["source"]) if isinstance(doc.get("source"), Mapping)
         else None,
+        paleomodel=dict(doc["paleomodel"])
+        if isinstance(doc.get("paleomodel"), Mapping) else None,
     )
 
 
 def load_occurrences(path: "str | os.PathLike[str]") -> OccurrenceDataset:
     """
-    Read a ``card.occurrences/1`` JSON file.
+    Read a ``card.occurrences/1`` JSON file, plain or gzipped.
+
+    A ``.gz`` suffix is read through gzip.  Worldwide occurrence sets run to
+    tens of thousands of rows, which is a dozen megabytes of JSON for one
+    clade, so the larger datasets are committed compressed.  The uncompressed
+    document is identical either way.
 
     Args:
-        path: The file.
+        path: The file.  ``.gz`` selects gzip by suffix, nothing else.
 
     Returns:
         The validated dataset, in years.
     """
-    with open(os.fspath(path), encoding="utf-8") as handle:
+    name = os.fspath(path)
+    if str(name).endswith(".gz"):
+        import gzip
+        with gzip.open(name, "rt", encoding="utf-8") as handle:
+            return parse_occurrences(json.load(handle))
+    with open(name, encoding="utf-8") as handle:
         return parse_occurrences(json.load(handle))
 
 
