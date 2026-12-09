@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ammonoid burial in the Flood year</title>
+<meta name="claude:search" content="Ammonoid Flood burial map under the CARD accelerated-decay model: every Ammonoidea occurrence in the Paleobiology Database, gridded into 2-degree cells on reconstructed paleocoordinates and placed in the Flood year at two post-Flood contacts, the Cretaceous-Paleogene and the Neogene-Quaternary, under the Masoretic and Septuagint chronologies. The continents are drawn where the PALEOMAP reconstruction puts them at each step, so plate motion is part of the picture rather than an apology for ignoring it.">
+<meta name="description" content="Ammonoid Flood burial map under the CARD accelerated-decay model: every Ammonoidea occurrence in the Paleobiology Database, gridded into 2-degree cells on reconstructed paleocoordinates and placed in the Flood year at two post-Flood contacts, the Cretaceous-Paleogene and the Neogene-Quaternary, under the Masoretic and Septuagint chronologies. The continents are drawn where the PALEOMAP reconstruction puts them at each step, so plate motion is part of the picture rather than an apology for ignoring it.">
+<style>
+:root {
+  --ink: #1b1d21;
+  --muted: #5d6470;
+  --faint: #8b929e;
+  --rule: #dcdfe5;
+  --page: #fbfbfc;
+  --card: #ffffff;
+  --sea: #eef3f8;
+  --land: #ded9cf;
+  --landline: #c3bcae;
+  --early: #2c5f8a;
+  --late: #c0442c;
+  --warn: #a3321c;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page); color: var(--ink);
+  font: 16px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+main { max-width: 860px; margin: 0 auto; padding: 48px 20px 96px; }
+h1 { font-size: 30px; line-height: 1.25; margin: 0 0 12px; letter-spacing: -0.01em; }
+h2 { font-size: 20px; margin: 44px 0 10px; letter-spacing: -0.01em; }
+h3 { font-size: 15px; margin: 24px 0 8px; }
+p { margin: 0 0 14px; }
+.lede { font-size: 18px; color: var(--muted); margin-bottom: 28px; }
+.note { font-size: 14px; color: var(--muted); }
+.card {
+  background: var(--card); border: 1px solid var(--rule); border-radius: 10px;
+  padding: 18px 20px; margin: 18px 0;
+}
+.finding { border-left: 3px solid var(--early); }
+.finding strong { font-variant-numeric: tabular-nums; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--rule); }
+th:first-child, td:first-child { text-align: left; }
+thead th { color: var(--muted); font-weight: 600; font-size: 12px;
+           text-transform: uppercase; letter-spacing: 0.04em; }
+td { font-variant-numeric: tabular-nums; }
+
+.toggle { display: flex; gap: 0; margin: 0 0 6px; }
+.toggle button {
+  font: inherit; font-size: 14px; padding: 7px 16px; cursor: pointer;
+  background: var(--card); color: var(--muted);
+  border: 1px solid var(--rule); margin-right: -1px;
+}
+.toggle button:first-child { border-radius: 7px 0 0 7px; }
+.toggle button:last-child { border-radius: 0 7px 7px 0; margin-right: 0; }
+.toggle button[aria-pressed="true"] {
+  background: var(--ink); color: #fff; border-color: var(--ink); position: relative;
+}
+#chronology-note { font-size: 13px; color: var(--muted); margin: 0 0 22px; }
+#chronology-note .provisional { color: var(--warn); }
+
+.panel { margin: 26px 0 8px; }
+.panel-head { display: flex; align-items: baseline; justify-content: space-between;
+              gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
+.panel-head h2 { margin: 0; }
+.panel-head .where { font-size: 13px; color: var(--faint); }
+.map-wrap { background: var(--sea); border: 1px solid var(--rule);
+            border-radius: 8px; overflow: hidden; }
+svg { display: block; width: 100%; height: auto; }
+.coast { fill: var(--land); stroke: var(--landline); stroke-width: 0.5; }
+.cell { stroke: rgba(255,255,255,0.55); stroke-width: 0.35; }
+.controls { display: flex; align-items: center; gap: 12px; margin: 10px 0 4px; }
+.controls button {
+  font: inherit; font-size: 14px; padding: 6px 14px; cursor: pointer;
+  background: var(--ink); color: #fff; border: 0; border-radius: 6px;
+  min-width: 78px;
+}
+.controls input[type=range] { flex: 1; min-width: 120px; }
+.readout { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums;
+           display: flex; gap: 16px; flex-wrap: wrap; }
+.readout b { color: var(--ink); font-weight: 600; }
+.strip { display: flex; gap: 2px; align-items: flex-end; height: 46px; margin: 12px 0 2px; }
+.strip div { flex: 1; background: var(--early); opacity: 0.75; border-radius: 1px 1px 0 0; }
+.strip-axis { display: flex; justify-content: space-between; font-size: 11px;
+              color: var(--faint); }
+.legend { display: flex; align-items: center; gap: 10px; font-size: 13px;
+          color: var(--muted); margin: 14px 0 0; flex-wrap: wrap; }
+.ramp { width: 160px; height: 10px; border-radius: 5px;
+        background: linear-gradient(90deg, var(--early), var(--late)); }
+.swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px;
+          vertical-align: -1px; }
+
+details.caveats { border: 1px solid var(--rule); border-radius: 10px;
+                  background: var(--card); padding: 0 20px; margin: 34px 0 18px; }
+details.caveats > summary {
+  cursor: pointer; padding: 16px 0; font-weight: 600; font-size: 16px;
+  list-style: none;
+}
+details.caveats > summary::-webkit-details-marker { display: none; }
+details.caveats > summary::before { content: "\25B8  "; color: var(--faint); }
+details.caveats[open] > summary::before { content: "\25BE  "; }
+details.caveats > div { padding-bottom: 8px; }
+details.caveats ol { padding-left: 20px; margin: 0 0 8px; }
+details.caveats li { margin-bottom: 10px; font-size: 15px; }
+footer { margin-top: 52px; padding-top: 20px; border-top: 1px solid var(--rule);
+         font-size: 13px; color: var(--faint); }
+footer a { color: var(--muted); }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+@media (max-width: 680px) { .cols { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Ammonoid burial in the Flood year</h1>
+<p class="lede">Every ammonoid PaleobioDB holds, placed in the Flood year by the
+CARD accelerated-decay model, on the continents as the PALEOMAP reconstruction
+has them at the time. The two maps differ in one input: where the post-Flood
+contact is put.</p>
+
+<div class="card finding">
+<p style="margin:0 0 8px"><strong>Every ammonoid occurrence falls inside the
+Flood year — under both contacts and both chronologies.</strong> The clade runs
+419.62 to 61.66 Ma, and all 24,535 gridded
+(species, cell) pairs map between the Flood's onset and its end, none before
+it and none after. There is no migration reading available here, so this is a
+burial map and its axis is days, not years.</p>
+<p class="note" style="margin:0">Where the contact is put decides how much of
+the year the record occupies. At the K/Pg it runs
+<b data-fill="spanKpg"></b>; at N/Q the same fossils in the same order are
+compressed into <b data-fill="spanNq"></b>, leaving the rest of the year
+empty. Changing the chronology moves those days by under
+<b data-fill="chronEffect"></b>, so the contact is the knob that matters and
+the toggle below is the one that barely does.</p>
+</div>
+
+<h2>Chronology</h2>
+<div class="toggle" id="chronology-toggle"></div>
+<p id="chronology-note"></p>
+
+<div id="panels"></div>
+
+<div class="legend">
+  <span>day 0</span><span class="ramp"></span><span>day 365</span>
+  <span>&mdash; the same scale on both maps, so a map that stays blue is a
+  record crammed into the first weeks.</span>
+</div>
+<div class="legend">
+  <span><span class="swatch" style="background:#ded9cf"></span> land at the
+  step&rsquo;s nearest reconstruction</span>
+  <span><span class="swatch" style="background:#2c5f8a;opacity:0.45"></span>
+  faded: bracket wider than a quarter of the window</span>
+</div>
+
+<h2>By region</h2>
+<p class="note">Regions are PaleobioDB's continents, which say where the
+<em>outcrop is today</em> — not where it was when the ammonoid was buried. Days
+are the earliest burial in each region.</p>
+<div class="cols" id="regions"></div>
+
+<details class="caveats">
+<summary>What this does and does not show</summary>
+<div>
+<ol>
+<li><b>This is burial, not range.</b> Every cell marks where the Flood is
+modelled to have laid an ammonoid down, under an assumed calibration. It is not
+where the animal lived, and nothing here measures a rate.</li>
+<li><b>The calibration is imposed, not tested.</b> The decay model is solved
+from three matched date pairs and then applied. Nothing on this page is
+evidence for the model; it shows what the model implies.</li>
+<li><b>A day is a mapped stratigraphic age.</b> The bracket on one occurrence
+is often tens of millions of secular years, which can be several Flood days
+wide. Cells whose bracket exceeds a quarter of the window are hatched; the
+median bracket is <b data-fill="medianBracket"></b> on the K/Pg map, but the
+worst runs to years — a pair known only as &ldquo;Jurassic&rdquo; is
+unconstrained on a 365-day axis. <b data-fill="wideCells"></b> cells exceed a
+quarter of the window and are drawn faded.</li>
+<li><b>Positions are a model's output.</b> Coordinates are reconstructed by
+the GPlates Web Service under PALEOMAP, each occurrence placed at the midpoint
+of its own bracket. PaleobioDB publishes its own answer for the same model and
+on the Australian plate the two differ by up to ten degrees of latitude — five
+grid cells. A different published model would move points further.</li>
+<li><b>The coastline is the nearest slice, not the step's own age.</b> There
+are 13 reconstructions across 353.2 Myr and far more steps
+than that, so each step is drawn on the closest one; the gap is shown beside
+every step.</li>
+<li><b>Most cells rest on one occurrence.</b> <b data-fill="singleCell"></b>
+of 1,929 occupied cells take their earliest burial from a single
+occurrence, so one revised date moves them.</li>
+<li><b>Absence is preservation before it is biology.</b> Empty sea on these
+maps usually means no preserved, sampled, ammonoid-bearing marine section —
+not that ammonoids were absent.</li>
+<li><b>The grid is equal-angle, so cells are not equal-area</b>, and a
+paleo-grid inherits that at every latitude a plate has occupied.</li>
+<li><b>Part of the record cannot be placed at all, and it is not a random
+part.</b> 5,342 occurrences have no reconstructed position because
+PALEOMAP does not assign their ground to a plate. Hungary alone accounts for
+3,159, then Indonesia, Romania, Serbia, Japan and Turkey — the
+Alpine–Carpathian–Tethyan belt and the western Pacific arcs, which are
+accreted terranes. That removes part of the richest Jurassic and Cretaceous
+ammonoid record there is, so southern Europe is thinner on these maps than
+the fossil record warrants.</li>
+<li><b>Nothing here lands outside the Flood.</b> PaleobioDB does hold a few
+ammonoid records dated younger than 66 Ma, which a K/Pg contact would place
+after the Flood — but each sits in a wide bracket whose midpoint is older, and
+the midpoint is what is mapped, so no cell on either map falls outside the
+Flood year. <b data-fill="afterFlood"></b></li>
+</ol>
+</div>
+</details>
+
+<footer>
+<p>Occurrences: <a href="https://paleobiodb.org/">The Paleobiology Database</a>,
+CC0 — 58,590 occurrences of 10,890 species, retrieved
+2026-12-09.</p>
+<p>Reconstruction and coastlines: <a href="https://gws.gplates.org">GPlates Web
+Service</a>, PALEOMAP model, data by the EarthByte Group, The University of
+Sydney, licensed
+<a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Please
+cite the references listed at
+<a href="https://www.earthbyte.org/gplates-2-4-software-and-data-sets/">earthbyte.org</a>.
+Retrieved 2026-12-09.</p>
+<p>Built by <code>analysis/ammonoid_burial/build.py</code> from the CARD
+package 0.1.0. Period boundaries are ICS v2023/09.</p>
+</footer>
+</main>
+<script>
+// The payload is a megabyte of cells, steps and coastline paths, so it sits
+// in data.json beside this file rather than inside it: whoever edits the
+// page next reads the HTML, and a megabyte of numbers in the middle of it
+// helps nobody.
+var D = null;
+
+function fmtSpan(panel) {
+  var from = panel.firstDay, to = panel.lastDay;
+  if (from === null || to === null) return "—";
+  var days = to - from;
+  var months = days / 30.4;
+  var size = months < 2 ? (Math.round(days / 7) + " weeks")
+    : (months < 11 ? (months.toFixed(1) + " months") : "the whole year");
+  return "day " + from.toFixed(1) + " to day " + to.toFixed(1)
+    + " — " + size;
+}
+
+function fmtDay(day) {
+  if (day === null || day === undefined) return "\u2014";
+  if (day < 2) return "day " + day.toFixed(2);
+  if (day < 100) return "day " + day.toFixed(1);
+  return "day " + Math.round(day);
+}
+
+function view(panel) {
+  var cells = D.cells.map(function (cell, i) {
+    var day = panel.cellDays[i];
+    var bracket = panel.cellBrackets[i];
+    return {
+      lat: cell.lat, lng: cell.lng, taxon: cell.taxon, region: cell.region,
+      occurrences: cell.occurrences, taxa: cell.taxa, period: cell.period,
+      secular: cell.secular, day: day, after: panel.cellAfters[i],
+      bracket: bracket,
+      wide: bracket !== null && bracket > D.wideBracket * panel.span
+    };
+  });
+  var steps = D.steps.map(function (step, i) {
+    return {
+      secular: step.secular, period: step.period, slice: step.slice,
+      sliceAge: step.sliceAge, cells: step.cells, ties: step.ties,
+      occupied: step.occupied, day: panel.stepDays[i],
+      after: panel.stepAfters[i]
+    };
+  });
+  return { cells: cells, steps: steps };
+}
+
+// `chronology` is filled once the payload has loaded; it cannot be read off
+// D here, because D is still null while this runs.
+var state = { chronology: null, step: {}, timer: {} };
+
+// Colour is the ABSOLUTE day of the Flood year, the same scale on both
+// maps, not each map normalised to its own range. Normalising per panel
+// made the two look alike at the final frame and so hid the only thing the
+// comparison is for: at N/Q every cell is buried inside the first eight
+// weeks, which on a shared scale is a map that stays blue.
+function colour(day) {
+  if (day === null) return "#7a6f9c";
+  var t = Math.max(0, Math.min(1, day / D.floodDays));
+  var a = [44, 95, 138], b = [192, 68, 44];
+  return "rgb(" + a.map(function (v, i) {
+    return Math.round(v + (b[i] - v) * t);
+  }).join(",") + ")";
+}
+
+function draw(panel, joined, index) {
+  var step = joined.steps[index];
+  var slice = D.coast[step.slice];
+  var cellSize = D.cellDegrees * D.scale;
+  var parts = [];
+  parts.push('<svg viewBox="0 0 ' + D.width + ' ' + D.height + '" '
+    + 'role="img" aria-label="' + panel.label + ' at ' + fmtDay(step.day) + '">');
+  parts.push('<rect width="' + D.width + '" height="' + D.height
+    + '" fill="var(--sea)"/>');
+  for (var p = 0; p < slice.length; p++) {
+    parts.push('<path class="coast" d="' + slice[p] + '"/>');
+  }
+  var shown = 0;
+  for (var c = 0; c < joined.cells.length; c++) {
+    var cell = joined.cells[c];
+    var visible = cell.day !== null
+      ? (step.day !== null && cell.day <= step.day + 1e-9)
+      : (step.day === null && cell.after !== null && step.after !== null
+         && cell.after >= step.after - 1e-9);
+    if (!visible) continue;
+    shown++;
+    var x = (cell.lng - D.view.west) * D.scale;
+    var y = (D.view.north - cell.lat - D.cellDegrees) * D.scale;
+    parts.push('<rect class="cell" x="' + x.toFixed(1) + '" y="' + y.toFixed(1)
+      + '" width="' + cellSize.toFixed(1) + '" height="' + cellSize.toFixed(1)
+      + '" fill="' + colour(cell.day) + '"'
+      + (cell.wide ? ' opacity="0.45"' : '')
+      + '><title>' + cell.taxon + " \u2014 " + fmtDay(cell.day)
+      + ", " + cell.secular + " Ma (" + (cell.period || "?") + "), "
+      + cell.occurrences + " occurrence" + (cell.occurrences === 1 ? "" : "s")
+      + '</title></rect>');
+  }
+  parts.push("</svg>");
+
+  var strip = panel.bins.map(function (bin) {
+    var top = Math.max.apply(null, panel.bins.map(function (b) {
+      return b.buried;
+    }));
+    return '<div style="height:' + Math.max(2, 100 * bin.buried / top)
+      + '%" title="' + bin.lo + "\u2013" + bin.hi + " " + bin.unit + ": "
+      + bin.buried + ' cells"></div>';
+  }).join("");
+
+  return {
+    svg: parts.join(""),
+    strip: strip,
+    readout: "<span>Step <b>" + (index + 1) + "</b> of "
+      + joined.steps.length + "</span>"
+      + "<span><b>" + fmtDay(step.day) + "</b> of the Flood year</span>"
+      + "<span><b>" + step.secular + " Ma</b>"
+      + (step.period ? " \u00b7 " + step.period : "") + "</span>"
+      + "<span>coastline <b>" + step.sliceAge + " Ma</b></span>"
+      + "<span><b>" + shown + "</b> cells buried</span>"
+  };
+}
+
+function panelHtml(panel, i) {
+  return '<section class="panel" data-panel="' + i + '">'
+    + '<div class="panel-head"><h2>' + panel.label + '</h2>'
+    + '<span class="where">the Flood ends here at '
+    + panel.boundarySecular + '</span></div>'
+    + '<div class="map-wrap" data-map="' + i + '"></div>'
+    + '<div class="controls">'
+    + '<button data-play="' + i + '">Play</button>'
+    + '<input type="range" min="0" max="0" value="0" data-slider="' + i + '" '
+    + 'aria-label="step through the Flood year">'
+    + "</div>"
+    + '<div class="readout" data-readout="' + i + '"></div>'
+    + '<div class="strip" data-strip="' + i + '"></div>'
+    + '<div class="strip-axis"><span>Flood onset</span>'
+    + "<span>cells first buried per bin</span>"
+    + "<span>end of the year</span></div>"
+    + "</section>";
+}
+
+function regionHtml(panel) {
+  var rows = panel.regions.map(function (r) {
+    return "<tr><td>" + r.region + "</td><td>" + r.cells + "</td><td>"
+      + fmtDay(r.earliest).replace("day ", "") + "</td><td>"
+      + fmtDay(r.median).replace("day ", "") + "</td></tr>";
+  }).join("");
+  return "<div><h3>" + panel.label + "</h3><table><thead><tr><th>Region</th>"
+    + "<th>Cells</th><th>First</th><th>Median</th></tr></thead><tbody>"
+    + rows + "</tbody></table></div>";
+}
+
+function panelsFor(chronology) {
+  return D.panels.filter(function (p) { return p.chronology === chronology; });
+}
+
+function render() {
+  var panels = panelsFor(state.chronology);
+  document.getElementById("panels").innerHTML =
+    panels.map(panelHtml).join("");
+  document.getElementById("regions").innerHTML =
+    panels.map(regionHtml).join("");
+
+  panels.forEach(function (panel, i) {
+    var joined = view(panel);
+    panel._joined = joined;
+    var slider = document.querySelector('[data-slider="' + i + '"]');
+    slider.max = joined.steps.length - 1;
+    if (state.step[i] === undefined || state.step[i] > slider.max) {
+      state.step[i] = joined.steps.length - 1;
+    }
+    slider.value = state.step[i];
+    slider.oninput = function () {
+      state.step[i] = Number(slider.value);
+      paint(i);
+    };
+    var play = document.querySelector('[data-play="' + i + '"]');
+    play.onclick = function () { toggle(i); };
+    paint(i);
+  });
+
+  var first = panels[0];
+  var byBoundary = {};
+  panels.forEach(function (p) { byBoundary[p.boundary] = p; });
+  var fills = {
+    spanKpg: fmtSpan(byBoundary.kpg),
+    spanNq: fmtSpan(byBoundary.nq),
+    chronEffect: D.chronEffect,
+    medianBracket: byBoundary.kpg.medianBracket === null ? "\u2014"
+      : byBoundary.kpg.medianBracket + " days",
+    wideCells: byBoundary.kpg.wideCells + " of " + D.cells.length
+      + " on the K/Pg map and " + byBoundary.nq.wideCells + " on the N/Q",
+    singleCell: D.singleCell,
+    afterFlood: byBoundary.kpg.afterFlood === 0
+      ? "Under this chronology none of them lands after the Flood."
+      : byBoundary.kpg.afterFlood + " cell"
+        + (byBoundary.kpg.afterFlood === 1 ? "" : "s")
+        + " at the K/Pg contact, drawn in violet."
+  };
+  Object.keys(fills).forEach(function (key) {
+    var nodes = document.querySelectorAll('[data-fill="' + key + '"]');
+    for (var n = 0; n < nodes.length; n++) nodes[n].textContent = fills[key];
+  });
+
+  var note = document.getElementById("chronology-note");
+  var parts = [first.chronologyLabel + ": the Flood ends "
+    + Math.round(first.floodEndAge).toLocaleString() + " years before present."];
+  if (first.provisional) {
+    parts.push('<span class="provisional">Provisional \u2014 these figures are '
+      + "not settled, and the Masoretic set is the one to quote.</span>");
+  }
+  note.innerHTML = parts.join(" ");
+}
+
+function paint(i) {
+  var panel = panelsFor(state.chronology)[i];
+  var out = draw(panel, panel._joined, state.step[i]);
+  document.querySelector('[data-map="' + i + '"]').innerHTML = out.svg;
+  document.querySelector('[data-readout="' + i + '"]').innerHTML = out.readout;
+  document.querySelector('[data-strip="' + i + '"]').innerHTML = out.strip;
+}
+
+function toggle(i) {
+  var play = document.querySelector('[data-play="' + i + '"]');
+  if (state.timer[i]) {
+    clearInterval(state.timer[i]);
+    state.timer[i] = null;
+    play.textContent = "Play";
+    return;
+  }
+  var panel = panelsFor(state.chronology)[i];
+  var total = panel._joined.steps.length;
+  if (state.step[i] >= total - 1) state.step[i] = 0;
+  play.textContent = "Pause";
+  state.timer[i] = setInterval(function () {
+    state.step[i] += 1;
+    if (state.step[i] >= total - 1) {
+      state.step[i] = total - 1;
+      paint(i);
+      toggle(i);
+      return;
+    }
+    var slider = document.querySelector('[data-slider="' + i + '"]');
+    if (slider) slider.value = state.step[i];
+    paint(i);
+  }, 90);
+}
+
+function buildToggle() {
+  var host = document.getElementById("chronology-toggle");
+  host.innerHTML = D.chronologies.map(function (entry) {
+    return '<button data-chronology="' + entry[0] + '" aria-pressed="'
+      + (entry[0] === state.chronology) + '">' + entry[1]
+      + (entry[2] ? " \u2020" : "") + "</button>";
+  }).join("");
+  var buttons = host.querySelectorAll("button");
+  for (var i = 0; i < buttons.length; i++) {
+    buttons[i].onclick = function () {
+      var key = this.getAttribute("data-chronology");
+      if (key === state.chronology) return;
+      Object.keys(state.timer).forEach(function (k) {
+        if (state.timer[k]) { clearInterval(state.timer[k]); state.timer[k] = null; }
+      });
+      state.chronology = key;
+      state.step = {};
+      for (var b = 0; b < buttons.length; b++) {
+        buttons[b].setAttribute("aria-pressed",
+          buttons[b].getAttribute("data-chronology") === key);
+      }
+      render();
+    };
+  }
+}
+
+function fail(message) {
+  document.getElementById("panels").innerHTML =
+    '<p class="note">Could not load data.json, so the maps are not drawn: '
+    + message + "</p>";
+}
+
+fetch("data.json")
+  .then(function (response) {
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    return response.json();
+  })
+  .then(function (data) {
+    D = data;
+    state.chronology = D.chronologies[0][0];
+    buildToggle();
+    render();
+  })
+  .catch(function (error) { fail(String(error)); });
+</script>
+</body>
+</html>
