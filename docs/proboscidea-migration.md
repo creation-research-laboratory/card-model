@@ -211,6 +211,57 @@ being buried is not a fact about the fossils.** It is a consequence of where
 the post-Flood contact is placed — which is a parameter of the model, not an
 observation. That is the most useful thing the exercise produces.
 
+## Two chronologies
+
+Everything above is the Masoretic chronology — Creation 6,056 years ago, the
+Flood ending 4,399 BP — which is `card.chronology.DEFAULT_CHRONOLOGY`. The
+artifact also offers the Septuagint, where the genealogies run about a
+thousand years longer, and one toggle moves both maps so the two contacts are
+never shown on different timelines.
+
+```python
+from card import Chronology
+
+def cline(chronology, post_flood_secular_age=66e6):
+    model = solve_flood_rate(
+        pre_flood_secular_age=541e6,
+        post_flood_secular_age=post_flood_secular_age,
+        ice_age_secular_age=12_000.0,
+        chronology=chronology,
+    ).model
+    regions = first_arrival_by_label(
+        map_arrivals(model, chronology, dataset))
+    return [(r.label, round(r.earliest, 1)) for r in regions]
+
+masoretic = Chronology()
+septuagint = Chronology(age_of_earth=7500, flood_start_date=2176,
+                        flood_end_date=2177, ice_age_end_date=3300)
+
+for name, chronology in [("Masoretic ", masoretic),
+                         ("Septuagint", septuagint)]:
+    edges = cline(chronology)
+    span = max(a for _, a in edges) - min(a for _, a in edges)
+    print(f"{name}  flood ends {chronology.flood_end_age:6.0f} BP   "
+          f"{' '.join(f'{r} {a:.0f}' for r, a in edges)}   span {span:.1f}")
+```
+
+```text
+Masoretic   flood ends   4399 BP   AFR 4371 ASI 4239 EUR 4145 NOA 4089 SOA 4058   span 313.1
+Septuagint  flood ends   5323 BP   AFR 5306 ASI 5228 EUR 5172 NOA 5138 SOA 5119   span 186.7
+```
+
+**The order is identical and the spacing is not.** Under the Septuagint the
+five leading edges close from 313 years to 187 — the same sequence pressed
+into a shorter post-Flood interval, because the Ice Age anchor moves with the
+chronology and the calibration follows it. That is the same pattern the
+filter pools and the range policies show: the direction is the result, the
+magnitude is not.
+
+The Septuagint figures in `web/presets/presets.json` are marked
+**provisional** — the Flood date is the author's and the age of the earth is
+a placeholder — and the page repeats that wherever the chronology is
+selected, rather than presenting the two as equals.
+
 ## Reading the numbers honestly
 
 A few figures bound what any of this can mean:

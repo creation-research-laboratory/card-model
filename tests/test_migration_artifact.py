@@ -36,6 +36,37 @@ def _load():
 bp = _load()
 
 
+def joined(payload, key="masoretic-kpg"):
+    """One panel with the shared tables zipped back in.
+
+    The page holds one cell table and one step table and gives each panel
+    only the dates that move (see `view()` in the page's script). This is
+    the same join, so a test can speak about "the panel's cells" as before.
+    """
+    panel, = [p for p in payload["panels"] if p["key"] == key]
+    span = max(panel["oldest"] - panel["youngest"], 1.0)
+    cells = [
+        dict(cell, age=age, bracket=bracket,
+             wide=bracket is not None and bracket > payload["wideBracket"] * span,
+             in_flood=age >= panel["flood_end_age"])
+        for cell, age, bracket in zip(payload["cells"], panel["cellAges"],
+                                      panel["cellBrackets"])
+    ]
+    steps = [
+        dict(step, age=age, flood_day=day, after=after,
+             in_flood=age >= panel["flood_end_age"])
+        for step, age, day, after in zip(payload["steps"], panel["stepAges"],
+                                         panel["stepDays"],
+                                         panel["stepAfters"])
+    ]
+    return dict(panel, cells=cells, steps=steps)
+
+
+def both(payload, chronology="masoretic"):
+    """That chronology's two panels, K/Pg then N/Q."""
+    return [joined(payload, f"{chronology}-{b}") for b in ("kpg", "nq")]
+
+
 @pytest.fixture(scope="module")
 def payload():
     """The JSON the page carries, which is the page's whole state."""
@@ -165,15 +196,15 @@ def test_the_coastline_is_public_domain_and_says_where_it_came_from():
 # ------------------------------------------------------------- the content
 
 def test_both_calibrations_are_on_the_page(payload):
-    assert [p["key"] for p in payload["panels"]] == ["kpg", "nq"]
-    labels = [p["label"] for p in payload["panels"]]
+    assert [p["boundary"] for p in both(payload)] == ["kpg", "nq"]
+    labels = [p["label"] for p in both(payload)]
     assert "Cretaceous-Paleogene" in labels[0]
     assert "Neogene-Quaternary" in labels[1]
 
 
 def test_the_two_panels_are_different_objects(payload):
     """§2.4: K/Pg is a migration map, N/Q is 47% burial during the Flood."""
-    kpg, nq = payload["panels"]
+    kpg, nq = both(payload)
     assert (kpg["layout"], kpg["in_flood"]) == ("post_flood", 0)
     assert (nq["layout"], nq["in_flood"]) == ("split", 540)
     assert kpg["pairs"] == nq["pairs"] == 1082
@@ -182,7 +213,7 @@ def test_the_two_panels_are_different_objects(payload):
 
 def test_the_steps_are_the_distinct_instants(payload):
     """§2.5: 81 steps, the largest filling 94 of the 513 cells."""
-    for panel in payload["panels"]:
+    for panel in both(payload):
         assert len(panel["steps"]) == 81
         assert len(panel["cells"]) == 513
         assert max(len(s["cells"]) for s in panel["steps"]) == 94
@@ -192,7 +223,7 @@ def test_the_steps_are_the_distinct_instants(payload):
 
 
 def test_in_flood_cells_are_marked_so_they_cannot_read_as_very_early(payload):
-    kpg, nq = payload["panels"]
+    kpg, nq = both(payload)
     assert not any(c["in_flood"] for c in kpg["cells"])
     assert any(c["in_flood"] for c in nq["cells"])
 
@@ -200,7 +231,7 @@ def test_in_flood_cells_are_marked_so_they_cannot_read_as_very_early(payload):
 def test_wide_bracket_cells_are_marked(payload):
     """§2.6: a cell whose bracket exceeds a quarter of the window has no
     meaningful place in the sequence, so the page hatches it."""
-    for panel in payload["panels"]:
+    for panel in both(payload):
         wide = [c for c in panel["cells"] if c["wide"]]
         assert wide, "no cell is marked wide; the threshold is not working"
         assert len(wide) < len(panel["cells"])
@@ -209,6 +240,7 @@ def test_wide_bracket_cells_are_marked(payload):
 def test_the_region_tables_carry_the_cline(payload):
     """§2.7, the headline result."""
     kpg = payload["panels"][0]
+    kpg = joined(payload)
     assert [r["region"] for r in kpg["regions"]] == ["AFR", "ASI", "EUR",
                                                      "NOA", "SOA"]
     assert [r["cells"] for r in kpg["regions"]] == [66, 124, 110, 144, 70]
@@ -217,7 +249,7 @@ def test_the_region_tables_carry_the_cline(payload):
 
 
 def test_the_earliest_cells_are_african(payload):
-    kpg = payload["panels"][0]
+    kpg = joined(payload)
     first = kpg["cells"][:12]
     assert sum(1 for c in first if c["region"] == "AFR") == 11
     assert first[0]["taxon"] == "Eritherium azzouzorum"
@@ -270,24 +302,24 @@ def test_the_page_says_the_cline_does_not_survive_nq():
     edges are 0.1 years apart instead of 281.6, because 142 of 334 cells are
     first occupied during the Flood year -- so the headline result is a
     consequence of where the contact is placed, not a fact about fossils."""
-    text = PAGE.read_text(encoding="utf-8")
+    text = " ".join(PAGE.read_text(encoding="utf-8").split())
     assert "The ordering survives only under K/Pg" in text
-    assert "313.1 years apart" in text
-    assert "0.1 years apart" in text
-    assert "37 days" in text
     assert "222 of 513 cells are first" in text
     assert "is not a migration signal" in text
+    # The spans the script fills, since the figures move with the toggle.
+    for name in ("spreadKpg", "spreadNq", "spreadNqDays"):
+        assert f'data-fill="{name}"' in text
 
 
 def test_the_two_panels_report_their_own_in_flood_cell_counts(payload):
-    kpg, nq = payload["panels"]
+    kpg, nq = both(payload)
     assert sum(1 for c in kpg["cells"] if c["in_flood"]) == 0
     assert sum(1 for c in nq["cells"] if c["in_flood"]) == 222
     assert sum(1 for s in nq["steps"] if s["in_flood"]) == 60
 
 
 def test_the_nq_leading_edges_are_a_tenth_of_a_year_apart(payload):
-    kpg, nq = payload["panels"]
+    kpg, nq = both(payload)
     def spread(panel):
         ages = [r["earliest"] for r in panel["regions"]]
         return round(max(ages) - min(ages), 1)
@@ -305,7 +337,7 @@ def test_a_step_carries_days_inside_the_flood_and_years_outside_it(payload):
     `true_age < flood_end_age` and then read it on the in-Flood branch, so
     every in-Flood step rendered "day null of the Flood year" -- 57 of the
     N/Q panel's 76 steps."""
-    for panel in payload["panels"]:
+    for panel in both(payload):
         for step in panel["steps"]:
             if step["in_flood"]:
                 assert step["flood_day"] is not None
@@ -315,7 +347,7 @@ def test_a_step_carries_days_inside_the_flood_and_years_outside_it(payload):
                 assert step["after"] is not None
                 assert step["flood_day"] is None
 
-    kpg, nq = payload["panels"]
+    kpg, nq = both(payload)
     assert not [s for s in kpg["steps"] if s["in_flood"]]
     in_flood = [s for s in nq["steps"] if s["in_flood"]]
     assert len(in_flood) == 60
@@ -333,7 +365,7 @@ def test_every_occupied_cell_falls_inside_the_drawn_frame(payload):
     -42. A cell owns its south-west corner, so the cell's far corner is what
     has to fit."""
     view = payload["view"]
-    for panel in payload["panels"]:
+    for panel in both(payload):
         for cell in panel["cells"]:
             x = bp.shift(cell["lng"])
             assert view["west"] <= x, (cell, "off the west edge")
@@ -416,7 +448,7 @@ def test_the_epochs_tile_the_cenozoic_without_a_gap_or_an_overlap():
 def test_every_step_names_its_epoch(payload):
     """What the animation shows besides a number: 13.32 Ma means nothing to
     most readers and "Miocene" does."""
-    for panel in payload["panels"]:
+    for panel in both(payload):
         assert all(s["epoch"] for s in panel["steps"])
         assert all(c["epoch"] for c in panel["cells"])
 
@@ -426,11 +458,11 @@ def test_the_epoch_runs_forward_through_the_animation(payload):
     age and the epoch is a function of that age, so the label is monotone --
     which is what makes it readable during playback rather than noise."""
     order = [name for name, _, _ in bp.EPOCHS]
-    for panel in payload["panels"]:
+    for panel in both(payload):
         ranks = [order.index(s["epoch"]) for s in panel["steps"]]
         assert ranks == sorted(ranks), panel["key"]
 
-    kpg = payload["panels"][0]
+    kpg = joined(payload)
     seen = []
     for step in kpg["steps"]:
         if not seen or seen[-1] != step["epoch"]:
@@ -443,7 +475,7 @@ def test_the_epoch_is_the_same_under_both_calibrations(payload):
     """It is a secular fact, read off the occurrence's own age, so the
     calibration cannot move it. If these ever differ, an epoch is being
     derived from a young-earth date by mistake."""
-    kpg, nq = payload["panels"]
+    kpg, nq = both(payload)
     assert [s["epoch"] for s in kpg["steps"]] == [s["epoch"]
                                                   for s in nq["steps"]]
 
@@ -455,3 +487,104 @@ def test_the_page_has_the_search_tag_the_server_asks_for():
     assert len(match.group(1)) < 600
     assert "\n" not in match.group(1)
     assert text.index("<title>") < text.index('name="claude:search"')
+
+
+# -------------------------------------------------------- the two timelines
+
+def test_the_page_carries_both_chronologies(payload):
+    assert [c["key"] for c in payload["chronologies"]] == ["masoretic",
+                                                           "septuagint"]
+    assert [c["provisional"] for c in payload["chronologies"]] == [False, True]
+    assert [p["key"] for p in payload["panels"]] == [
+        "masoretic-kpg", "masoretic-nq",
+        "septuagint-kpg", "septuagint-nq"]
+
+
+def test_the_masoretic_set_is_the_one_the_page_opens_on(payload):
+    """It is the package default and the only non-provisional one, so it
+    cannot be the second tab."""
+    assert payload["chronologies"][0]["key"] == "masoretic"
+    assert payload["panels"][0]["chronology"] == "masoretic"
+
+
+def test_the_septuagint_is_labelled_provisional_wherever_it_appears():
+    """presets.json marks it provisional and says the figures need
+    confirming. A toggle that offered the two as equals would be the page
+    quietly promoting an unsettled chronology."""
+    text = " ".join(PAGE.read_text(encoding="utf-8").split())
+    assert "Provisional" in text
+    assert "Masoretic set is the one to quote" in text
+    assert "provisional" in text.lower()
+
+
+def test_the_four_panels_share_one_cell_and_step_table(payload):
+    """The mapping is monotone, so a chronology or a contact moves the dates
+    and nothing else: the same cells, in the same order, entered in the same
+    order. Four copies of the taxon names would be four chances to disagree,
+    and about 100 KB."""
+    assert len(payload["cells"]) == 513
+    assert len(payload["steps"]) == 81
+    for panel in payload["panels"]:
+        assert "cells" not in panel and "steps" not in panel
+        assert len(panel["cellAges"]) == 513
+        assert len(panel["cellBrackets"]) == 513
+        assert len(panel["stepAges"]) == 81
+        assert len(panel["stepDays"]) == 81
+        assert len(panel["stepAfters"]) == 81
+
+
+def test_the_chronology_moves_the_dates_and_only_the_dates(payload):
+    masoretic, septuagint = payload["panels"][0], payload["panels"][2]
+    assert masoretic["boundary"] == septuagint["boundary"] == "kpg"
+    assert masoretic["cellAges"] != septuagint["cellAges"]
+    assert masoretic["stepAges"] != septuagint["stepAges"]
+    # Everything read off the secular record is untouched by it.
+    assert masoretic["pairs"] == septuagint["pairs"]
+    assert masoretic["in_flood"] == septuagint["in_flood"]
+    assert [r["cells"] for r in masoretic["regions"]] == [
+        r["cells"] for r in septuagint["regions"]]
+
+
+def test_the_cline_survives_the_chronology(payload):
+    """The direction is the result; the magnitude is not. Under the
+    Septuagint the same five regions keep the same order and the leading
+    edges close from 313.1 years to 186.7."""
+    def edges(panel):
+        return [(r["region"], r["earliest"]) for r in panel["regions"]]
+
+    masoretic, septuagint = payload["panels"][0], payload["panels"][2]
+    assert [r for r, _ in edges(masoretic)] == [r for r, _
+                                                in edges(septuagint)]
+    for panel, span in ((masoretic, 313.1), (septuagint, 186.7)):
+        ages = [a for _, a in edges(panel)]
+        assert ages == sorted(ages, reverse=True), panel["key"]
+        assert round(max(ages) - min(ages), 1) == span, panel["key"]
+
+
+def test_the_septuagint_puts_the_flood_a_thousand_years_earlier(payload):
+    masoretic, septuagint = payload["panels"][0], payload["panels"][2]
+    assert masoretic["flood_end_age"] == pytest.approx(4399.0)
+    assert septuagint["flood_end_age"] == pytest.approx(5323.0)
+
+
+def test_numbers_that_move_with_the_chronology_are_filled_by_script():
+    """A toggle that left "313.1 years apart" standing over a Septuagint map
+    would be worse than no toggle. Every figure that depends on the
+    chronology is a data-fill span, not text in the HTML."""
+    text = PAGE.read_text(encoding="utf-8")
+    body = re.sub(r"<script.*?</script>", "", text, flags=re.S)
+    flat = " ".join(re.sub(r"<style.*?</style>", "", body, flags=re.S).split())
+    names = set(re.findall(r'data-fill="([a-zA-Z]+)"', text))
+    assert names == {"cellBracket", "bracketShare", "pairBracket",
+                     "spreadKpg", "spreadNq", "spreadNqDays"}
+    # The prose must not also hard-code the Masoretic values.
+    for stale in ["313.1 years apart", "377 young-earth years",
+                  "the median is 251", "2,021-year window"]:
+        assert stale not in flat, stale
+
+
+def test_an_epoch_does_not_move_with_the_chronology(payload):
+    """It is read off the secular age, which no chronology touches. This is
+    the same invariant the shared step table rests on."""
+    assert all(s["epoch"] for s in payload["steps"])
+    assert all(c["epoch"] for c in payload["cells"])

@@ -45,6 +45,7 @@ import html
 import json
 import sys
 from pathlib import Path
+from statistics import median
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 HERE = Path(__file__).resolve().parent
@@ -59,6 +60,13 @@ PRESETS = ROOT / "web" / "presets" / "presets.json"
 
 #: The two post-Flood contacts the artifact compares, as `presets.json` keys.
 BOUNDARIES = ("kpg", "nq")
+
+#: The chronologies the toggle offers, as `presets.json` keys. The first is
+#: the one the page opens on. Both are drawn from the same presets the web
+#: app uses, so the page cannot offer a chronology the package never
+#: validated -- and `presets.json` marks the Septuagint provisional, which
+#: the page repeats rather than quietly presenting the two as equals.
+CHRONOLOGIES = ("masoretic", "septuagint")
 
 #: Longitudes below this are shifted east by 360, which rotates the map so
 #: that Beringia is in the middle instead of torn across the two edges.
@@ -195,31 +203,56 @@ def epoch_for(secular_age: float) -> Optional[str]:
 
 # ------------------------------------------------------------------- model
 
-def calibration(key: str, presets: Dict[str, Any]):
+def chronology_for(key: str, presets: Dict[str, Any]):
+    """A `Chronology` from a `presets.json` entry, with its own metadata."""
+    from card.chronology import Chronology
+
+    spec = presets["chronologies"][key]
+    chronology = Chronology(
+        age_of_earth=float(spec["age_of_earth"]),
+        flood_start_date=float(spec["flood_start_date"]),
+        flood_end_date=float(spec["flood_end_date"]),
+        ice_age_end_date=float(spec["ice_age_end_date"]),
+    )
+    return chronology, spec
+
+
+def calibration(key: str, presets: Dict[str, Any], chronology):
     """Solve one preset exactly, as `generate_precomputed.py` does."""
     from card.calibrate import solve_flood_rate
-    from card.chronology import Chronology
 
     anchors = presets["calibration"]
     spec = presets["post_flood_boundaries"][key]
-    chronology = Chronology()
     result = solve_flood_rate(
         pre_flood_secular_age=float(anchors["flood_start"]["secular_age"]),
         post_flood_secular_age=float(spec["secular_age"]),
         ice_age_secular_age=float(anchors["ice_age_end"]["secular_age"]),
         chronology=chronology,
     )
-    return spec["label"], result.model, chronology
+    return spec["label"], result.model
 
 
-def panel(key: str, presets: Dict[str, Any], dataset) -> Dict[str, Any]:
-    """Everything one map panel needs, as plain JSON-able values."""
+def panel(key: str, presets: Dict[str, Any], dataset, chronology_key: str,
+          order: Optional[List[Tuple[float, float]]] = None) -> Dict[str, Any]:
+    """
+    Everything one map panel needs, as plain JSON-able values.
+
+    Args:
+        key: A `post_flood_boundaries` key.
+        presets: The parsed `presets.json`.
+        dataset: The occurrences.
+        chronology_key: A `chronologies` key.
+        order: The shared cell order, as (lat, lng) pairs, so this panel's
+            `cells` lines up with every other panel's and with the page's one
+            cell table. The first panel built passes None and defines it.
+    """
     from card.grid import (arrival_bins, cell_frames, first_arrival_by_label,
                            map_arrivals)
     from card.ranges import (days_after_onset, window_for,
                              years_after_flood)
 
-    label, model, chronology = calibration(key, presets)
+    chronology, chron_spec = chronology_for(chronology_key, presets)
+    label, model = calibration(key, presets, chronology)
     arrivals = map_arrivals(model, chronology, dataset)
     frames = cell_frames(arrivals)
     window = window_for([a.arrival for a in arrivals], chronology)
@@ -262,10 +295,22 @@ def panel(key: str, presets: Dict[str, Any], dataset) -> Dict[str, Any]:
                            and a.true_age is not None)
         del cell["exact"]          # a comparison key, not page data
 
+    # One order for every panel. The mapping is monotone, so each cell's
+    # earliest arrival is the same (taxon, cell) pair under every chronology
+    # and contact -- only its young-earth date moves. That is what lets the
+    # page hold one cell table and four sets of dates rather than four
+    # copies of everything.
+    if order is None:
+        order = sorted(cells, key=lambda k: (-cells[k]["age"], k))
+    else:
+        assert set(order) == set(cells), "panels disagree about the cells"
+    ordered = [cells[k] for k in order]
+
     steps = [{
         "age": round(frame.true_age, 2),
         "secular": frame.secular_age,
         "cells": [[c.lat, c.lng] for c in frame.entered],
+        "entered": len(frame.entered),
         "ties": frame.ties,
         "occupied": frame.occupied,
         "in_flood": frame.true_age >= chronology.flood_end_age,
@@ -295,7 +340,12 @@ def panel(key: str, presets: Dict[str, Any], dataset) -> Dict[str, Any]:
 
     params = model.params
     return {
-        "key": key,
+        "key": f"{chronology_key}-{key}",
+        "boundary": key,
+        "chronology": chronology_key,
+        "chronology_label": chron_spec["label"],
+        "provisional": bool(chron_spec.get("provisional")),
+        "order": order,
         "label": label,
         "secular_age": presets["post_flood_boundaries"][key]["secular_age"],
         "layout": window.layout,
@@ -312,9 +362,12 @@ def panel(key: str, presets: Dict[str, Any], dataset) -> Dict[str, Any]:
         else round(window.post_flood_years[1], 2),
         "flood_days": None if window.flood_days is None
         else [round(v, 2) for v in window.flood_days],
+        "pairBracketMedian": round(median(
+            [a.bracket_width for a in arrivals
+             if a.bracket_width is not None]), 1),
         "parameters": {"lambda_F": params.lambda_F, "k_F": params.k_F,
                        "k_PF": params.k_PF},
-        "cells": sorted(cells.values(), key=lambda c: -c["age"]),
+        "cells": ordered,
         "steps": steps,
         "bins": bins,
         "regions": regions,
@@ -323,12 +376,60 @@ def panel(key: str, presets: Dict[str, Any], dataset) -> Dict[str, Any]:
 
 # -------------------------------------------------------------------- page
 
+def presets_label(panels: Sequence[Dict[str, Any]], key: str) -> str:
+    """A chronology's display label, off the panels that used it."""
+    for panel_ in panels:
+        if panel_["chronology"] == key:
+            return str(panel_["chronology_label"])
+    return key
+
+
 def render(panels: Sequence[Dict[str, Any]], dataset, land: Dict[str, Any],
            version: str) -> str:
     """The whole document."""
     source = dataset.source or {}
+
+    # One cell table and one step table for the whole page, with each panel
+    # carrying only the numbers that move. Every panel's cells and steps are
+    # in the same order and describe the same (taxon, cell) pairs -- the
+    # mapping is monotone, so a chronology or a contact changes the dates and
+    # nothing else -- so four panels of full records would be four copies of
+    # the same strings. `shared` holds what they agree on.
+    base = panels[0]
+    opening = [p for p in panels if p["chronology"] == CHRONOLOGIES[0]]
+    shared_cells = [{k: cell[k] for k in
+                     ("lat", "lng", "taxon", "region", "occurrences", "taxa",
+                      "epoch")}
+                    for cell in base["cells"]]
+    shared_steps = [{"secular": step["secular"], "epoch": step["epoch"],
+                     "cells": step["cells"], "ties": step["ties"],
+                     "occupied": step["occupied"]}
+                    for step in base["steps"]]
+
+    thin = []
+    for panel_ in panels:
+        rest = {k: v for k, v in panel_.items()
+                if k not in ("cells", "steps")}
+        rest["cellAges"] = [c["age"] for c in panel_["cells"]]
+        rest["cellBrackets"] = [c["bracket"] for c in panel_["cells"]]
+        rest["stepAges"] = [s["age"] for s in panel_["steps"]]
+        rest["stepDays"] = [s["flood_day"] for s in panel_["steps"]]
+        rest["stepAfters"] = [s["after"] for s in panel_["steps"]]
+        thin.append(rest)
+
     payload = {
-        "panels": list(panels),
+        "panels": thin,
+        "cells": shared_cells,
+        "steps": shared_steps,
+        "boundaries": list(BOUNDARIES),
+        "chronologies": [
+            {"key": key,
+             "label": presets_label(panels, key),
+             "provisional": any(p["provisional"] for p in panels
+                                if p["chronology"] == key)}
+            for key in CHRONOLOGIES
+        ],
+        "wideBracket": WIDE_BRACKET,
         "view": VIEW,
         "scale": SCALE,
         "land": land_paths(land),
@@ -339,7 +440,7 @@ def render(panels: Sequence[Dict[str, Any]], dataset, land: Dict[str, Any],
                     "SOA": "South America"},
     }
     data = json.dumps(payload, separators=(",", ":"), sort_keys=False)
-    first = panels[0]
+    first = opening[0]
 
     # The comparison the artifact exists to make, measured rather than
     # asserted: how far apart the regions' leading edges are under each
@@ -350,9 +451,9 @@ def render(panels: Sequence[Dict[str, Any]], dataset, land: Dict[str, Any],
                 if r["earliest"] is not None]
         return max(ages) - min(ages) if ages else 0.0
 
-    spreads = [spread(panel) for panel in panels]
+    spreads = [spread(panel) for panel in opening]
     in_flood_cells = [sum(1 for c in panel["cells"] if c["in_flood"])
-                      for panel in panels]
+                      for panel in opening]
 
     # Two figures the caveats quote, measured rather than typed: a cell's
     # colour is its *earliest* arrival, so the number that bears on the map is
@@ -415,6 +516,16 @@ p {{ margin: .6rem 0; max-width: 46rem; }}
   padding-left: .8rem; color: var(--muted); margin: 1.2rem 0 1.6rem;
 }}
 .jump a {{ color: inherit; }}
+.chronology {{ margin: 1.5rem 0 1rem; }}
+.chronology .toggle {{ display: flex; gap: .4rem; flex-wrap: wrap; }}
+.chronology .toggle button {{ font-size: .9rem; padding: .3rem 1rem; }}
+.chronology .toggle button.on {{
+  background: var(--ink); color: var(--bg); border-color: var(--ink);
+}}
+.chronology .note {{
+  font-size: .88rem; color: var(--muted); margin: .5rem 0 0; max-width: 46rem;
+}}
+.chronology .note .provisional {{ color: var(--flood); }}
 .panels {{ display: grid; gap: 1.75rem; grid-template-columns: 1fr; }}
 @media (min-width: 1100px) {{ .panels {{ grid-template-columns: 1fr 1fr; }} }}
 .panel {{
@@ -473,9 +584,15 @@ assumed calibration. The left panel sets the post-Flood contact at the
 Cretaceous&ndash;Paleogene boundary, the right at the Neogene&ndash;Quaternary
 boundary. They are drawn as two panels rather than one map with a switch
 because they are not the same object: at K/Pg every arrival falls after the
-Flood, and at N/Q {esc(panels[1]['in_flood'])} of
-{esc(panels[1]['pairs'])} fall <em>inside the Flood year</em>, where an
+Flood, and at N/Q {esc(opening[1]['in_flood'])} of
+{esc(opening[1]['pairs'])} fall <em>inside the Flood year</em>, where an
 arrival is a burial event and not a migration.</p>
+
+<div class="chronology">
+<div class="toggle" id="chronology-toggle" role="group"
+     aria-label="Biblical chronology"></div>
+<p class="note" id="chronology-note"></p>
+</div>
 
 <p class="jump">Before drawing anything from these maps, read <a
 href="#caveats">what this does and does not show</a> &mdash; seven things
@@ -497,16 +614,14 @@ South America last, which is where the Great American Biotic Interchange
 puts it.</p>
 
 <p><b>The ordering survives only under K/Pg.</b> At the K/Pg contact the
-{esc(count_word)} leading edges are {esc(round(spreads[0], 1))} years apart,
-Africa first. At
-N/Q they are {esc(round(spreads[1], 1))} years apart &mdash; about
-{esc(round(spreads[1] * 365.25))} days &mdash; because
-{esc(in_flood_cells[1])} of {esc(len(panels[1]['cells']))} cells are first
+{esc(count_word)} leading edges are <span data-fill="spreadKpg"></span> apart,
+Africa first. At N/Q they are <span data-fill="spreadNq"></span> apart
+&mdash; about <span data-fill="spreadNqDays"></span> &mdash; because
+{esc(in_flood_cells[1])} of {esc(len(opening[1]['cells']))} cells are first
 occupied <em>during the Flood year</em>, Africa's and Asia's leading edges
-among them. Africa still comes first by the arithmetic, but a
-{esc(round(spreads[1] * 365.25))}-day lead inside a year of global deposition
-is not a migration signal, and the median African and Asian cells are inside
-the Flood too.</p>
+among them. Africa still comes first by the arithmetic, but a lead of days
+inside a year of global deposition is not a migration signal, and the median
+African and Asian cells are inside the Flood too.</p>
 
 <div id="regions"></div>
 
@@ -523,14 +638,14 @@ here is evidence for the decay model, and no migration rate is measured.</li>
 {esc(len(first['cells']))} cells at once, because the occurrences behind them
 share one stratigraphic bin. The control steps through those instants; it does
 not interpolate between them.</li>
-<li><b>A single arrival is dated to a seventh of the axis, at best.</b>
+<li><b>A single arrival is dated to a fifth of the axis, at best.</b>
 Across the {esc(len(first["cells"]))} cells drawn here the median bracket is
-{esc(median_bracket)} young-earth years on a {esc(f"{window_years:,}")}-year
-window, and the widest is 3,724. (Over all
-{esc(first["pairs"])} <em>(taxon, cell)</em> pairs, which is what the CSV
-reports, the median is 251.) Either way it is comparable to the gaps between
-regions below. Cells whose bracket exceeds a quarter of the window are
-hatched.</li>
+<span data-fill="cellBracket"></span>, which is
+<span data-fill="bracketShare"></span> of the window the arrivals span.
+(Over all {esc(first["pairs"])} <em>(taxon, cell)</em> pairs, which is what
+the CSV reports, the median is <span data-fill="pairBracket"></span>.) Either
+way it is comparable to the gaps between regions below. Cells whose bracket
+exceeds a quarter of the window are hatched.</li>
 <li><b>No route is drawn, though both crossings have taxa behind them.</b>
 Twenty-five species occur on two or more continents and six on three. The two
 long steps the ordering implies are each carried by named taxa:
@@ -586,6 +701,34 @@ a function of its inputs, so it can be rebuilt byte for byte with
   var H = Math.round((D.view.north - D.view.south) * D.scale);
   var SVG = "http://www.w3.org/2000/svg";
 
+  // The shared cell and step tables joined with one panel's dates. Every
+  // panel describes the same cells in the same order, so this is a zip, not
+  // a lookup.
+  function view(panel) {{
+    var span = Math.max(panel.oldest - panel.youngest, 1);
+    var cells = D.cells.map(function (c, i) {{
+      var bracket = panel.cellBrackets[i];
+      var age = panel.cellAges[i];
+      return {{
+        lat: c.lat, lng: c.lng, taxon: c.taxon, region: c.region,
+        occurrences: c.occurrences, taxa: c.taxa, epoch: c.epoch,
+        age: age, bracket: bracket,
+        wide: bracket !== null && bracket > D.wideBracket * span,
+        in_flood: age >= panel.flood_end_age
+      }};
+    }});
+    var steps = D.steps.map(function (s, i) {{
+      var age = panel.stepAges[i];
+      return {{
+        secular: s.secular, epoch: s.epoch, cells: s.cells, ties: s.ties,
+        occupied: s.occupied, age: age,
+        in_flood: age >= panel.flood_end_age,
+        flood_day: panel.stepDays[i], after: panel.stepAfters[i]
+      }};
+    }});
+    return {{panel: panel, cells: cells, steps: steps, span: span}};
+  }}
+
   function el(name, attrs, text) {{
     var node = document.createElementNS(SVG, name);
     for (var k in attrs) node.setAttribute(k, attrs[k]);
@@ -629,7 +772,8 @@ a function of its inputs, so it can be rebuilt byte for byte with
     return p;
   }}
 
-  function buildMap(panel) {{
+  function buildMap(v) {{
+    var panel = v.panel;
     var svg = el("svg", {{class: "map", viewBox: "0 0 " + W + " " + H,
       role: "img", "aria-label": "Cells coloured by first arrival, "
         + panel.label}});
@@ -652,7 +796,7 @@ a function of its inputs, so it can be rebuilt byte for byte with
 
     var cells = el("g", {{class: "cells"}});
     var nodes = {{}};
-    panel.cells.forEach(function (c) {{
+    v.cells.forEach(function (c) {{
       var rect = el("rect", {{
         class: "cell pending", x: x(c.lng), y: y(c.lat + 2),
         width: 2 * D.scale, height: 2 * D.scale,
@@ -724,16 +868,17 @@ a function of its inputs, so it can be rebuilt byte for byte with
     return t;
   }}
 
-  function buildPanel(panel) {{
+  function buildPanel(v) {{
+    var panel = v.panel;
     var box = h("section", "panel" + (panel.layout === "split" ? " split" : ""));
     var header = h("header");
     header.appendChild(h("h3", null, panel.label));
-    var inFloodCells = panel.cells.filter(function (c) {{
+    var inFloodCells = v.cells.filter(function (c) {{
       return c.in_flood; }}).length;
     var note = panel.layout === "split"
       ? panel.in_flood + " of " + panel.pairs
         + " arrivals, and the first occupation of " + inFloodCells + " of "
-        + panel.cells.length + " cells, fall inside the Flood year (red). "
+        + v.cells.length + " cells, fall inside the Flood year (red). "
         + "Those are burial, not migration, and they flatten the ordering "
         + "below."
       : "All " + panel.pairs + " arrivals fall after the Flood, between years "
@@ -741,14 +886,14 @@ a function of its inputs, so it can be rebuilt byte for byte with
     header.appendChild(h("p", "note", note));
     box.appendChild(header);
 
-    var map = buildMap(panel);
+    var map = buildMap(v);
     box.appendChild(map.svg);
 
     var controls = h("div", "controls");
     var play = h("button", null, "Play");
     var slider = document.createElement("input");
-    slider.type = "range"; slider.min = 0; slider.max = panel.steps.length - 1;
-    slider.value = panel.steps.length - 1; slider.step = 1;
+    slider.type = "range"; slider.min = 0; slider.max = v.steps.length - 1;
+    slider.value = v.steps.length - 1; slider.step = 1;
     slider.setAttribute("aria-label", "Step through arrival instants");
     controls.appendChild(play);
     controls.appendChild(slider);
@@ -758,8 +903,8 @@ a function of its inputs, so it can be rebuilt byte for byte with
     box.appendChild(readout);
 
     function draw(index) {{
-      var step = panel.steps[index];
-      panel.cells.forEach(function (c) {{
+      var step = v.steps[index];
+      v.cells.forEach(function (c) {{
         var on = c.age >= step.age;
         (map.nodes[key(c.lat, c.lng)] || []).forEach(function (node) {{
           node.setAttribute("class",
@@ -783,7 +928,7 @@ a function of its inputs, so it can be rebuilt byte for byte with
         line.appendChild(tag);
       }}
       line.appendChild(h("span", null, "Step " + (index + 1) + " of "
-        + panel.steps.length + ": "));
+        + v.steps.length + ": "));
       var b = h("b", null, step.age.toFixed(1) + " BP");
       line.appendChild(b);
       line.appendChild(h("span", null, " \\u2014 " + when
@@ -794,7 +939,7 @@ a function of its inputs, so it can be rebuilt byte for byte with
       readout.appendChild(h("div", null,
         "Adds " + step.cells.length + (step.cells.length === 1
           ? " cell" : " cells") + "; " + step.occupied + " of "
-        + panel.cells.length + " occupied. "
+        + v.cells.length + " occupied. "
         + step.ties + (step.ties === 1 ? " pair shares" : " pairs share")
         + " this instant."));
     }}
@@ -809,12 +954,12 @@ a function of its inputs, so it can be rebuilt byte for byte with
     }}
     play.addEventListener("click", function () {{
       if (timer) {{ stop(); return; }}
-      if (Number(slider.value) >= panel.steps.length - 1) slider.value = 0;
+      if (Number(slider.value) >= v.steps.length - 1) slider.value = 0;
       draw(Number(slider.value));
       play.textContent = "Pause";
       timer = setInterval(function () {{
         var next = Number(slider.value) + 1;
-        if (next >= panel.steps.length) {{ stop(); return; }}
+        if (next >= v.steps.length) {{ stop(); return; }}
         slider.value = next; draw(next);
       }}, 700);
     }});
@@ -835,17 +980,90 @@ a function of its inputs, so it can be rebuilt byte for byte with
       "hatched: bracket wider than a quarter of the window"));
     box.appendChild(legend);
 
-    draw(panel.steps.length - 1);
+    draw(v.steps.length - 1);
     return box;
   }}
 
   var host = document.getElementById("panels");
-  D.panels.forEach(function (p) {{ host.appendChild(buildPanel(p)); }});
-
   var regionHost = document.getElementById("regions");
-  D.panels.forEach(function (panel) {{
-    regionHost.appendChild(h("h3", null, panel.label));
-    regionHost.appendChild(table(panel.regions, [
+  var noteHost = document.getElementById("chronology-note");
+  var current = D.chronologies[0].key;
+
+  function fmt(n) {{
+    return Number(n).toLocaleString(undefined, {{maximumFractionDigits: 1}});
+  }}
+  function median(values) {{
+    var xs = values.filter(function (x) {{ return x !== null; }})
+      .slice().sort(function (a, b) {{ return a - b; }});
+    return xs.length ? xs[Math.floor(xs.length / 2)] : 0;
+  }}
+  function spreadOf(panel) {{
+    var ages = panel.regions.map(function (r) {{ return r.earliest; }})
+      .filter(function (a) {{ return a !== null; }});
+    return Math.round((Math.max.apply(null, ages)
+      - Math.min.apply(null, ages)) * 10) / 10;
+  }}
+  function fill(name, text) {{
+    var nodes = document.querySelectorAll('[data-fill="' + name + '"]');
+    for (var i = 0; i < nodes.length; i++) nodes[i].textContent = text;
+  }}
+
+  function panelsFor(key) {{
+    return D.panels.filter(function (p) {{ return p.chronology === key; }});
+  }}
+
+  // One switch drives both maps and both region tables: they are the same
+  // chronology seen at two contacts, so letting them disagree would put two
+  // incompatible timelines side by side.
+  function renderChronology(key) {{
+    current = key;
+    var chosen = D.chronologies.filter(function (c) {{
+      return c.key === key; }})[0];
+
+    host.innerHTML = "";
+    regionHost.innerHTML = "";
+    panelsFor(key).forEach(function (panel) {{
+      var v = view(panel);
+      host.appendChild(buildPanel(v));
+      regionHost.appendChild(h("h3", null, panel.label));
+      regionHost.appendChild(regionTable(panel));
+    }});
+
+    // The prose carries numbers that move with the chronology. They are
+    // filled from the panels rather than written into the HTML, because a
+    // toggle that left "313.1 years apart" standing over a Septuagint map
+    // would be worse than no toggle.
+    var kpg = panelsFor(key)[0], nq = panelsFor(key)[1];
+    var window_ = Math.max(kpg.oldest - kpg.youngest, 1);
+    var cellMed = median(kpg.cellBrackets);
+    fill("cellBracket", fmt(cellMed) + " young-earth years");
+    fill("bracketShare", Math.round(100 * cellMed / window_) + "% of the "
+      + fmt(Math.round(window_)) + " years they span");
+    fill("pairBracket", fmt(kpg.pairBracketMedian));
+    fill("spreadKpg", fmt(spreadOf(kpg)) + " years");
+    fill("spreadNq", fmt(spreadOf(nq)) + " years");
+    fill("spreadNqDays", Math.round(spreadOf(nq) * 365.25) + " days");
+
+    noteHost.innerHTML = "";
+    var floodBP = Math.round(panelsFor(key)[0].flood_end_age);
+    noteHost.appendChild(h("span", null,
+      chosen.label + ": the Flood ends " + floodBP.toLocaleString()
+      + " years before present, and every date on this page is measured "
+      + "against that."));
+    if (chosen.provisional) {{
+      noteHost.appendChild(h("strong", "provisional",
+        " Provisional \\u2014 these figures are not settled, and the "
+        + "Masoretic set is the one to quote."));
+    }}
+    buttons.forEach(function (b) {{
+      var on = b.dataset.key === key;
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.className = on ? "on" : "";
+    }});
+  }}
+
+  function regionTable(panel) {{
+    return table(panel.regions, [
       ["Region", function (r) {{ return D.regions[r.region] || r.region; }}],
       ["Cells", function (r) {{ return r.cells; }}],
       ["Earliest cell (BP)", function (r) {{
@@ -854,8 +1072,20 @@ a function of its inputs, so it can be rebuilt byte for byte with
         return r.median === null ? "\\u2014" : r.median.toFixed(1); }}],
       ["Latest cell (BP)", function (r) {{
         return r.latest === null ? "\\u2014" : r.latest.toFixed(1); }}]
-    ]));
+    ]);
+  }}
+
+  var toggleHost = document.getElementById("chronology-toggle");
+  var buttons = D.chronologies.map(function (c) {{
+    var b = h("button", null, c.label + (c.provisional ? " \\u2020" : ""));
+    b.dataset.key = c.key;
+    b.setAttribute("aria-pressed", "false");
+    b.addEventListener("click", function () {{ renderChronology(c.key); }});
+    toggleHost.appendChild(b);
+    return b;
   }});
+
+  renderChronology(current);
 }})();
 </script>
 </html>
@@ -876,7 +1106,14 @@ def build() -> str:
     dataset = load_occurrences(OCCURRENCES)
     land = json.loads(LAND.read_text(encoding="utf-8"))
     presets = json.loads(PRESETS.read_text(encoding="utf-8"))
-    panels = [panel(key, presets, dataset) for key in BOUNDARIES]
+
+    panels: List[Dict[str, Any]] = []
+    order: Optional[List[Tuple[float, float]]] = None
+    for chronology_key in CHRONOLOGIES:
+        for key in BOUNDARIES:
+            built = panel(key, presets, dataset, chronology_key, order)
+            order = built.pop("order")
+            panels.append(built)
     return render(panels, dataset, land, __version__)
 
 
