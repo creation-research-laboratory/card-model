@@ -745,3 +745,116 @@ def test_the_arrival_rate_peaks_at_384_cells_a_year():
     assert peak.originations == 192
     assert peak.origination_rate == pytest.approx(3.84, abs=5e-3)
     assert sum(1 for b in bins if b.originations) == 26
+
+
+# --------------------------------------------------------------------------
+# Sauropodomorph dispersal (sauropodomorph_dispersal_plan.md section 2.4-2.5)
+#
+# These are the numbers the third artifact exists to show, pinned before any
+# drawing code was written.  The last one is the artifact's actual result and
+# the reason it is built as a null: the order in which continents begin to
+# receive burials is not resolved by the data that produced it.
+# --------------------------------------------------------------------------
+
+def _sauropodomorph_panel(chronology_key, boundary):
+    import json
+    from pathlib import Path
+    from card.calibrate import solve_flood_rate
+    from card.chronology import Chronology
+    from card.grid import (cell_frames, first_arrival_by_label,
+                           load_occurrences, map_arrivals)
+
+    root = Path(__file__).resolve().parents[1]
+    presets = json.loads((root / "web" / "presets" / "presets.json").read_text())
+    dataset = load_occurrences(root / "analysis" / "data"
+                               / "sauropodomorpha-occs.json")
+    spec = presets["chronologies"][chronology_key]
+    chronology = Chronology(
+        age_of_earth=float(spec["age_of_earth"]),
+        flood_start_date=float(spec["flood_start_date"]),
+        flood_end_date=float(spec["flood_end_date"]),
+        ice_age_end_date=float(spec["ice_age_end_date"]))
+    anchors = presets["calibration"]
+    model = solve_flood_rate(
+        pre_flood_secular_age=float(anchors["flood_start"]["secular_age"]),
+        post_flood_secular_age=float(
+            presets["post_flood_boundaries"][boundary]["secular_age"]),
+        ice_age_secular_age=float(anchors["ice_age_end"]["secular_age"]),
+        chronology=chronology).model
+    arrivals = map_arrivals(model, chronology, dataset)
+    return (chronology, arrivals, cell_frames(arrivals),
+            first_arrival_by_label(arrivals))
+
+
+def test_sauropodomorph_grid_shape():
+    _, arrivals, frames, _ = _sauropodomorph_panel("masoretic", "kpg")
+    assert len(arrivals) == 877
+    assert len({(a.cell.lat, a.cell.lng) for a in arrivals}) == 340
+    assert len(frames) == 85
+
+
+@pytest.mark.parametrize("chronology_key, boundary, first, last", [
+    ("masoretic", "kpg", 37.88, 191.62),
+    ("masoretic", "nq", 21.51, 55.51),
+    ("septuagint", "kpg", 40.32, 203.63),
+    ("septuagint", "nq", 22.44, 57.91),
+])
+def test_every_sauropodomorph_pair_is_inside_the_flood_year(
+        chronology_key, boundary, first, last):
+    """The constraint the clade was chosen to satisfy: both contacts place
+    the whole record inside the Flood, so a dispersal question can be asked
+    of the Flood year itself."""
+    from card.ranges import days_after_onset
+
+    chronology, arrivals, _, _ = _sauropodomorph_panel(chronology_key, boundary)
+    assert all(a.true_age is not None for a in arrivals)
+    assert all(a.true_age >= chronology.flood_end_age for a in arrivals)
+    days = [days_after_onset(a.true_age, chronology) for a in arrivals]
+    assert min(days) == pytest.approx(first, abs=0.01)
+    assert max(days) == pytest.approx(last, abs=0.01)
+
+
+def test_the_continents_enter_in_this_order():
+    """Africa, Europe and South America are tied exactly, because their
+    earliest pairs share one PaleobioDB stratigraphic bin.  That is what a
+    record looks like when every continent's section starts at the same
+    stratigraphic level."""
+    from card.ranges import days_after_onset
+
+    chronology, _, _, regions = _sauropodomorph_panel("masoretic", "kpg")
+    order = [(r.label, round(days_after_onset(r.earliest, chronology), 2))
+             for r in sorted(regions, key=lambda r: r.earliest, reverse=True)]
+    assert order == [
+        ("AFR", 37.88), ("EUR", 37.88), ("SOA", 37.88),
+        ("NOA", 40.08), ("ASI", 43.86),
+        ("AUS", 43.86), ("ATA", 50.68), ("IOC", 59.17),
+    ]
+
+
+@pytest.mark.parametrize("boundary, spread, bracket", [
+    ("kpg", 5.97, 5.49),
+    ("nq", 2.99, 2.12),
+])
+def test_the_dispersal_signal_is_the_size_of_its_own_uncertainty(
+        boundary, spread, bracket):
+    """**The artifact's result.**  Across the five continents with 20 or more
+    cells, the leading edges span about as long as the median pair's dating
+    bracket.  The order the continents enter is not resolved by the data that
+    produced it, and the page is built to say so rather than to animate a
+    front sweeping across the map.
+
+    If a future change makes this ratio comfortably exceed 1, that is a real
+    finding and the page's framing has to change with it."""
+    import statistics
+
+    from card.ranges import days_after_onset
+
+    chronology, arrivals, _, regions = _sauropodomorph_panel("masoretic", boundary)
+    widths = [a.bracket_width * 365.25 for a in arrivals
+              if a.bracket_width is not None]
+    edges = [days_after_onset(r.earliest, chronology)
+             for r in regions if r.cells >= 20]
+    assert len(edges) == 5
+    assert max(edges) - min(edges) == pytest.approx(spread, abs=0.01)
+    assert statistics.median(widths) == pytest.approx(bracket, abs=0.01)
+    assert (max(edges) - min(edges)) / statistics.median(widths) < 1.5
