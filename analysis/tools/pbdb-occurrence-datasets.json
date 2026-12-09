@@ -57,7 +57,28 @@
     "",
     "`compress` writes the dataset as `.json.gz`. A worldwide occurrence set",
     "runs to tens of thousands of rows; card.grid.load_occurrences reads",
-    "either form by suffix and the document is identical."
+    "either form by suffix and the document is identical.",
+    "",
+    "`envtype` is passed to PBDB. A clade that lived on land still collects",
+    "marine-hosted occurrences -- a sauropod washed out to sea is a marine",
+    "occurrence of a terrestrial animal -- and for a dispersal question those",
+    "are a different kind of evidence. 647 of Sauropodomorpha's 4,193",
+    "occurrences are not terrestrial. It rides on the continent passes and",
+    "on the roster, so the audit counts the same population the dataset is",
+    "drawn from, but not on the by-id pass, which is not a search.",
+    "",
+    "`min_age_ma` drops occurrences whose age MIDPOINT is younger than it,",
+    "because the midpoint is what gets mapped. It lets a dataset state the",
+    "window it claims instead of trusting the clade to end where its",
+    "taxonomy says: PBDB returns 648 species-rank Galliformes -- guineafowl",
+    "and francolins, dated to the present -- under base_name=Dinosauria^Aves,",
+    "because Galliformes sits under Carinatae and outside PBDB's Aves. For",
+    "Sauropodomorpha it removes nothing (the youngest midpoint is 69.1 Ma);",
+    "it is declared so the file says what it guarantees.",
+    "",
+    "`rank` is a FLOOR. \"genus\" means identified at least to genus, so it",
+    "includes species-rank names; reading it as an exact match would cut the",
+    "sauropodomorph dataset from 1,635 occurrences to a few hundred."
   ],
   "datasets": {
     "proboscidea": {
@@ -69,6 +90,25 @@
       "continents": ["AFR", "ASI", "EUR", "NOA", "SOA"],
       "basis_excluded": ["P"],
       "cell_degrees": 2
+    },
+    "sauropodomorpha": {
+      "label": "Sauropodomorpha",
+      "taxon_id": "txn:38633",
+      "taxon_name": "Sauropodomorpha",
+      "class": "Saurischia",
+      "rank": "genus",
+      "continents": ["AFR", "ASI", "ATA", "AUS", "EUR", "IOC", "NOA", "OCE",
+                     "SOA"],
+      "basis_excluded": ["P"],
+      "cell_degrees": 2,
+      "envtype": "terrestrial",
+      "min_age_ma": 66,
+      "paleomodel": {
+        "model": "paleomap",
+        "anchor_plate": 0,
+        "pbdb_crosscheck": "scotese"
+      },
+      "include_unplaced": true
     },
     "ammonoidea": {
       "label": "Ammonoidea",

@@ -102,7 +102,15 @@ RETRY_STATUS = frozenset({429, 500, 502, 503, 504})
 #: PBDB's numeric rank codes a kept row may carry. A dataset at species rank
 #: accepts subspecies too, since a subspecies identification is still a
 #: species-level one for this purpose.
-RANK_CODES = {"species": (2, 3), "genus": (5,)}
+#: A dataset's rank is a FLOOR, not an exact match: "genus" means identified
+#: at least to genus, which includes every species-rank name, because a
+#: record identified to species is identified to its genus too. Reading it as
+#: an exact match would have cut the sauropodomorph dataset from 1,635
+#: occurrences to the few hundred whose accepted name stops at genus.
+#: `IDENT_FIELDS` is what makes the floor real: it requires an identification
+#: at the dataset's own rank, so a species-rank row with no genus epithet
+#: still cannot slip through.
+RANK_CODES = {"species": (2, 3), "genus": (2, 3, 5)}
 
 #: PBDB's continent codes. ATA/IOC/OCE hold no proboscideans but the tool is
 #: not clade-specific, so they are listed and boxed like the rest.
@@ -170,9 +178,16 @@ UNIDENTIFIED = frozenset({"sp.", "spp.", "indet.", "informal"})
 
 SPEC_KEYS = {"label", "taxon_id", "taxon_name", "class", "rank", "continents",
              "basis_excluded", "cell_degrees", "paleomodel",
-             "include_unplaced", "compress"}
+             "include_unplaced", "compress", "envtype", "min_age_ma"}
 REQUIRED_SPEC_KEYS = SPEC_KEYS - {"class", "paleomodel", "include_unplaced",
-                                  "compress"}
+                                  "compress", "envtype", "min_age_ma"}
+
+#: PBDB's depositional-environment groups, for the `envtype` parameter. A
+#: clade that lived on land still collects marine-hosted occurrences -- a
+#: sauropod washed out to sea is a marine occurrence of a terrestrial animal
+#: -- and for a dispersal question those are a different kind of evidence.
+#: 647 of the 4,193 sauropodomorph occurrences are not terrestrial.
+ENVTYPES = ("terrestrial", "marine", "unknown")
 
 #: PBDB's paleogeographic model codes, from `config.json?show=pgmodels`. Only
 #: used for the cross-check: the coordinates themselves come from GWS.
@@ -282,6 +297,15 @@ def validate_spec(key: str, spec: Dict[str, Any]) -> Dict[str, Any]:
     for flag in ("include_unplaced", "compress"):
         if flag in spec and not isinstance(spec[flag], bool):
             raise DatasetError(f"{key}: {flag} must be true or false")
+    env = spec.get("envtype")
+    if env is not None and env not in ENVTYPES:
+        raise DatasetError(
+            f"{key}: envtype must be one of {', '.join(ENVTYPES)}, got {env!r}")
+    floor = spec.get("min_age_ma")
+    if floor is not None:
+        if isinstance(floor, bool) or not isinstance(floor, (int, float)) \
+                or floor < 0:
+            raise DatasetError(f"{key}: min_age_ma must be a number >= 0")
     return spec
 
 
@@ -361,6 +385,8 @@ def occs_url(spec: Dict[str, Any], continent: str) -> str:
         "base_id": spec["taxon_id"], "continent": continent,
         "show": _show(spec), "limit": "all", "datainfo": "",
     }
+    if spec.get("envtype"):
+        params["envtype"] = spec["envtype"]
     if _crosscheck(spec):
         params["pgm"] = _crosscheck(spec)
     return f"{API}/occs/list.json?" + _query(params).rstrip("=")
@@ -376,9 +402,13 @@ def roster_url(spec: Dict[str, Any]) -> str:
     settles two questions at once: how many occurrences exist, and which ones
     the continent passes never reached.
     """
-    return f"{API}/occs/list.json?" + _query({
-        "base_id": spec["taxon_id"], "limit": "all", "datainfo": "",
-    }).rstrip("=")
+    params = {"base_id": spec["taxon_id"], "limit": "all", "datainfo": ""}
+    if spec.get("envtype"):
+        # The roster must ask the same question as the continent passes, or
+        # its audit would count occurrences those passes were never meant to
+        # reach and then report them as unreachable.
+        params["envtype"] = spec["envtype"]
+    return f"{API}/occs/list.json?" + _query(params).rstrip("=")
 
 
 def unplaced_url(spec: Dict[str, Any], ids: Sequence[str]) -> str:
@@ -386,6 +416,8 @@ def unplaced_url(spec: Dict[str, Any], ids: Sequence[str]) -> str:
     params = {
         "occ_id": ",".join(ids), "show": _show(spec), "datainfo": "",
     }
+    # No envtype here: these ids were already chosen by a roster that applied
+    # it, and naming occurrences by id is not a search.
     if _crosscheck(spec):
         params["pgm"] = _crosscheck(spec)
     return f"{API}/occs/list.json?" + _query(params).rstrip("=")
@@ -852,6 +884,13 @@ def convert(spec: Dict[str, Any], snapshot: Dict[str, Any],
         if not early >= late >= 0:
             dropped["age bracket runs backwards"] += 1
             continue
+        floor = spec.get("min_age_ma")
+        if floor is not None and (early + late) / 2.0 < float(floor):
+            # On the midpoint, because the midpoint is what gets mapped. A
+            # bracket that merely reaches past the floor is kept: its mapped
+            # instant is still inside the window the dataset claims.
+            dropped[f"midpoint younger than {floor:g} Ma"] += 1
+            continue
         row = {
             "id": oid,
             "taxon_id": record.get("tid"),
@@ -964,6 +1003,11 @@ def convert(spec: Dict[str, Any], snapshot: Dict[str, Any],
         "filtering": {
             "records": records_seen,
             "continents": list(spec["continents"]),
+            # Only where they were asked for, so a dataset that uses neither
+            # is byte-identical to one built before they existed.
+            **({"envtype": spec["envtype"]} if spec.get("envtype") else {}),
+            **({"min_age_ma": spec["min_age_ma"]}
+               if spec.get("min_age_ma") is not None else {}),
             "basis_excluded": list(spec["basis_excluded"]),
             "dropped": dict(sorted(dropped.items())),
             "kept": len(rows),
