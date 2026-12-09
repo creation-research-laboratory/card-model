@@ -1146,6 +1146,15 @@ def to_csv(
         + f", {len(dataset.occurrences)} occurrences, unit {dataset.unit}",
         f"# grid: {_cell(size)} degree cells anchored at the equator and the "
         f"prime meridian; a cell owns its southern and western edges",
+        # Without this line a reader of the CSV would take reconstructed
+        # coordinates for modern ones, which for a clade spanning hundreds of
+        # millions of years is tens of degrees out.
+        *([f"# coordinates: RECONSTRUCTED by "
+           f"{_one_line(str((dataset.paleomodel.get('service') or {}).get('name', 'an unnamed service')))}"
+           f" under model {_one_line(str(dataset.paleomodel.get('model')))}"
+           f", at {_one_line(str(dataset.paleomodel.get('reconstruction_age', 'an unstated age')))}"
+           f"; a cell is a place on the globe as it then was, not a modern one"]
+          if dataset.paleomodel else []),
         f"# range policy: {policy}",
         f"# census: {len(arrivals)} (taxon, cell) pairs in {cells} cells; "
         f"{out_of_range} are older than the calibration reaches and "

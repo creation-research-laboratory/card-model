@@ -106,6 +106,7 @@ nav:
       - 2. Fitting the model to dates: tutorials/fitting.md
   - Run configs and CLI: cli.md
   - Proboscidean migration: proboscidea-migration.md
+  - Ammonoid burial: ammonoid-burial.md
   - Figure gallery: gallery.md
   - API reference:
       - card.models: api/models.md

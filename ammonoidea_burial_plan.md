@@ -6,8 +6,10 @@ paleocoordinates**, mapped through CARD at two post-Flood contacts and two
 biblical chronologies, drawn on continents in the positions they held at the
 time.
 
-Status: **plan only, nothing built.** Awaiting approval. Section 8 lists what
-needs a decision; section 2 is measured, not estimated, except where marked.
+Status: **built, 2026-12-09.** Sections 2.3 and 2.5 were corrected by what
+the work found — see the "superseded" notes in each; everything else stands.
+Section 8's questions were answered before phase A and the answers are
+recorded there.
 
 ---
 
@@ -93,17 +95,31 @@ Ammonoid secular ages run 419.62 → 66.0 Ma. Mapped through the exact
 
 | | 419.6 Ma | 298.9 Ma | 201.4 Ma | 145.0 Ma | 66.0 Ma | span |
 | --- | --- | --- | --- | --- | --- | --- |
-| **Masoretic K/Pg** | day 11.3 | day 27.2 | day 47.9 | day 68.4 | **day 365.25** | 97% of the year |
-| **Masoretic N/Q** | day 6.8 | day 15.9 | day 26.5 | day 35.3 | **day 56.8** | 14% of the year |
-| **Septuagint K/Pg** | day 12.0 | day 28.9 | day 51.0 | day 72.8 | **day 365.25** | 97% |
-| **Septuagint N/Q** | day 7.1 | day 16.5 | day 27.6 | day 36.8 | **day 59.2** | 14% |
+| **Masoretic K/Pg** | day 11.3 | day 27.2 | day 47.9 | day 68.4 | day 365.25 | 97% of the year |
+| **Masoretic N/Q** | day 6.8 | day 15.9 | day 26.5 | day 35.3 | day 56.8 | 14% of the year |
+| **Septuagint K/Pg** | day 12.0 | day 28.9 | day 51.0 | day 72.8 | day 365.25 | 97% |
+| **Septuagint N/Q** | day 7.1 | day 16.5 | day 27.6 | day 36.8 | day 59.2 | 14% |
 
-**This is the artifact's result and it is sharp.** At K/Pg the ammonoid
-extinction *is* the Flood's end, so ammonoid-bearing deposition fills the
-whole Flood year, finishing on its last day. At N/Q the entire ammonoid
-record is laid down in the **first eight weeks**, and the remaining ~85% of
-the Flood year contains no ammonoids at all — the clade is gone while the
-Flood still has ten months to run.
+**The last column is wrong, and phase C corrected it.** The table above maps
+*boundary ages* straight through the model. The artifact maps each
+(species, cell) pair at the **midpoint** of its own stratigraphic bracket, and
+no pair's midpoint reaches 66 Ma — the youngest is 66.93 Ma. So the K/Pg
+record does not finish on the Flood's last day. What it actually does, over
+all 24,535 pairs:
+
+| | first | last | span | share of the year |
+| --- | --- | --- | --- | --- |
+| **Masoretic K/Pg** | day 12.11 | **day 236.64** | 224.5 days | 61% |
+| **Masoretic N/Q** | day 7.28 | **day 56.39** | 49.1 days | 13% |
+| **Septuagint K/Pg** | day 12.89 | day 250.80 | 237.9 days | 65% |
+| **Septuagint N/Q** | day 7.60 | day 58.83 | 51.2 days | 14% |
+
+**The result survives, smaller in degree and unchanged in kind.** Every pair
+is inside the Flood year under all four combinations — none before it, none
+after, none out of range. At the K/Pg the record is laid down over seven and
+a half months; at N/Q the same fossils in the same order are compressed into
+seven weeks, and the rest of the year holds no ammonoids at all. The contact
+decides how much of the year is used, by a factor of 4.5.
 
 A reader can hold both pictures at once and see what the contact choice
 costs. That is a better comparison than the proboscidean one, where the N/Q
@@ -111,9 +127,9 @@ panel mostly turns into an undifferentiated red mass.
 
 ### 2.4 The contact dominates; the chronology is second-order *(measured)*
 
-Masoretic → Septuagint moves the K/Pg start from day 11.26 to 11.98 and the
-N/Q end from day 56.78 to 59.24 — **4% or less, everywhere.** Against that,
-K/Pg → N/Q moves the end of the record from day 365 to day 57.
+Masoretic → Septuagint moves every cell's day by **under 6%** (measured over
+all 1,929 cells, which is what the page quotes). Against that, K/Pg → N/Q
+moves the end of the record from day 236.6 to day 56.4.
 
 This is the opposite weighting from the proboscidean artifact, where the
 chronology compressed the cline by 40% and the contact flattened it entirely.
@@ -427,3 +443,35 @@ data files' provenance as well as on the page.
 `feat/ammonoid-burial`, off `feat/proboscidea-migration` — it needs the
 `card.grid` work and the artifact pattern, neither of which has reached
 `main` yet. If the proboscidean branch merges first, rebase onto `main`.
+
+
+---
+
+## 11. What was built (2026-12-09)
+
+Branch `feat/ammonoid-burial`, six commits, phases A–F.
+
+| | planned | built |
+| --- | --- | --- |
+| occurrences kept | ~69,300 (extrapolated) | **58,590** of 94,705 |
+| species | — | 10,890 |
+| (species, cell) pairs | — | 24,535 |
+| occupied 2° cells | "a few thousand" | **1,929** |
+| animation steps | — | 214 |
+| coastline slices | ~13 | 13, 419.2–66 Ma |
+| page size | ~1.5 MB | 1.27 MB |
+| repository growth | ~12 MB | **11.1 MB** (occurrences 1.0 + snapshot 5.3, coastlines 1.0 + snapshot 3.7) |
+
+The gap in the first row is the one thing the plan could not have known: 5,342
+occurrences have no reconstructed position at all, because PALEOMAP does not
+assign their ground to a plate. §9's risk table now records it, the page names
+it, and `test_the_unplaceable_occurrences_are_a_geographic_bias` pins it.
+
+Everything the plan promised is in: both contacts, both chronologies behind one
+toggle, a coastline that moves with the step, period labels, the nine caveats,
+and `build.py --check` in the suite. Two things were added that the plan did
+not ask for and the work showed were needed — one absolute colour scale across
+both panels (per-panel normalisation hid the comparison), and a
+`# coordinates: RECONSTRUCTED ...` line in `card grid`'s CSV header, without
+which a reader of the exported table would take paleo coordinates for modern
+ones.
