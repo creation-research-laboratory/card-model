@@ -653,13 +653,17 @@ We hope that the tool will be useful for the creation research community and tha
 
 ## C. FUTURE WORK 
 
-We have proposed a framework and software package that provides a rigorous and reproducible method to convert between secular and young-earth ages given a particular set of assumptions.
-However, there are many areas for future work that could be explored to improve the framework and software package, and to expand the range of assumptions and matched date pairs that can be tested.
-Some areas for future work include: 
-- Expanding the range of assumptions and matched date pairs that can be tested, including more complex models of accelerated decay and different chronologies.
-- Improving the computational efficiency of the software package, including parallelization and optimization of the numerical algorithms. 
-- Improving the interface to be even more user-friendly for general audiences that are not familiar with coding.
-- Incorporating additional data sources and constraints, including more geological and biological data, to improve the calibration of the models and to test the predictions of the models against independent observations.
+In this study we have presented a framework and software package to convert between secular and young-earth ages given a particular set of assumptions.
+There are several areas that should be further explored in future work.
+Various mechanisms proposed for accelerated decay have been suggested in the literature, and it would be useful to explore how those mechanisms translate to different scenarios in the mathematical framework proposed here.
+For example, do the proposed mechanisms lend towards specific forms of $\lambda(t)$, and if so, how do those forms compare to the general model proposed here?
+
+A major area for future work is to explore the implications of different assumptions and matched date pairs, and whether observations can eliminate any model classes as inconsistent with the data.
+This extends to both biblical and scientific evidence, as the young-age dates required for calibration relate to both. 
+The difference in predicted rates for various geologic and biologic phenonmena under different assumptions and matched date pairs are very different, potentially allowing more data to come to bear on the questions of interest to creation researchers, such as the timing of the end of the Flood in the geologic record.
+
+A major outcome of this study in particular is to present the CARD software package, and a future research direction is to continue to develop the package to ensure that it is user-friendly, flexible, and can be applied to many different scenarios. 
+We hope that the package is broadly adopted across the creation community and plan to support the development of the package as more users interact with the software and provide feedback on its use and functionality.
 
 # VI. CONCLUSIONS
 
