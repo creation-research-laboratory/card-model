@@ -16,6 +16,7 @@ import { LambdaHistoryChart, type LambdaZoom } from "../charts/LambdaHistoryChar
 import { AgeConverter } from "./AgeConverter.js";
 import { CalibrationReadout } from "./CalibrationReadout.js";
 import { CsvDownload } from "./CsvDownload.js";
+import { FossilRanges } from "./FossilRanges.js";
 import { ParameterPanel } from "./ParameterPanel.js";
 import { Logo } from "./Logo.js";
 import { PowerUserToggle } from "./PowerUserToggle.js";
@@ -28,7 +29,7 @@ import { PyodideSource } from "../model/PyodideSource.js";
 import { WorkerTransport } from "../worker/transport.js";
 import type {
   Calibration, CalibrationRequest, GeneralParams, GeologicColumn,
-  LambdaSeries, Series,
+  IntervalDataset, IntervalOptions, LambdaSeries, RangePolicy, RangesCsvTable, Series,
 } from "../model/types.js";
 
 interface Props {
@@ -118,6 +119,7 @@ function AppBody({ data }: Props) {
   // reason: nearly every unit is inside the Flood year.
   const [columnZoom, setColumnZoom] = useState<ColumnZoom>("full");
 
+
   // Parameter overrides the reader has made. Empty means "the preset as
   // calibrated"; anything in here makes the request non-preset, which only the
   // live source can answer.
@@ -184,6 +186,14 @@ function AppBody({ data }: Props) {
 
   useEffect(() => { void load(effectiveRequest); }, [load, effectiveRequest]);
 
+  // The fossil chart maps through the source in force, like the converter;
+  // re-created when that source changes, so the ranges are redone by it.
+  const mapIntervals = useCallback(
+    (cal: Calibration, dataset: IntervalDataset, options: IntervalOptions) =>
+      manager.current.intervals(cal, dataset, options),
+    [manager, state.kind],
+  );
+
   // Changing preset abandons any overrides: they were values for a different
   // calibration, and carrying them across would silently mix two scenarios.
   const changePreset = useCallback((patch: Partial<CalibrationRequest>) => {
@@ -225,6 +235,21 @@ function AppBody({ data }: Props) {
         : "custom parameters",
     });
   }, [manager, calibration, effectiveRequest]);
+
+  // The fossil-rate CSV, likewise written by Python. It is built for the
+  // calibration the panel shows, which during a drag may be a step behind the
+  // controls, so it re-solves that request rather than the current one.
+  const downloadRanges = useCallback(async (
+    cal: Calibration, dataset: IntervalDataset,
+    options: { policy: RangePolicy; table: RangesCsvTable },
+  ) => {
+    const live = await manager.ensureLive();
+    const exact = await live.calibrate(cal.request);
+    return live.rangesCsv(exact, dataset, {
+      ...options,
+      description: cal.presetKey ? `preset ${cal.presetKey}` : "custom parameters",
+    });
+  }, [manager]);
 
   const sourceKind = state.kind;
 
@@ -420,6 +445,13 @@ function AppBody({ data }: Props) {
                 setRequest((r) => ({ ...r, boundary }))}
             />
           ) : null}
+
+          <FossilRanges
+            calibration={calibration}
+            mapIntervals={mapIntervals}
+            downloadRanges={downloadRanges}
+            willStartDownload={sourceKind !== "live"}
+          />
 
           {series && calibration ? (
             <SeriesTable series={series} calibration={calibration} />

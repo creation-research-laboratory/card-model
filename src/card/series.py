@@ -37,6 +37,7 @@ __all__ = [
     "COLUMNS",
     "sample_ages",
     "series_rows",
+    "header_lines",
     "to_csv",
 ]
 
@@ -159,6 +160,75 @@ def _num(value: Optional[float]) -> str:
     return "" if value is None else repr(float(value))
 
 
+def _stamp(generated: Optional[datetime]) -> str:
+    """The header's timestamp: UTC, to the second, defaulting to now."""
+    if generated is None:
+        generated = datetime.now(timezone.utc)
+    elif generated.tzinfo is not None:
+        # The header says Z, so an aware time in another zone is converted
+        # rather than relabelled.  A naive one is taken to be UTC already.
+        generated = generated.astimezone(timezone.utc)
+    return generated.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def header_lines(
+    model: GeneralModel,
+    chronology: Chronology,
+    *,
+    constraints: Sequence[SeriesConstraint] = (),
+    description: str = "custom parameters",
+    generated: Optional[datetime] = None,
+    version: Optional[str] = None,
+) -> List[str]:
+    """
+    The provenance a CARD CSV carries: when, from what, and the whole model.
+
+    Shared by `to_csv` and `card.ranges.to_csv`, so every file the package
+    writes records its model the same way.  Everything after the title line,
+    up to the first line that is the file's own.
+
+    Args:
+        model: A calibrated model.
+        chronology: The chronology it was calibrated against.
+        constraints: Reported with their residuals.
+        description: What produced the model.
+        generated: Timestamp; defaults to now, in UTC.
+        version: Package version; defaults to the installed one.
+
+    Returns:
+        ``#`` comment lines, without line endings.
+    """
+    if version is None:
+        from . import __version__ as version
+    params = model.params
+    lines = [
+        f"# generated: {_stamp(generated)}   card {version}",
+        f"# source: {description}",
+        "# chronology: "
+        f"age_of_earth={_num(chronology.age_of_earth)} "
+        f"flood_start_date={_num(chronology.flood_start_date)} "
+        f"flood_end_date={_num(chronology.flood_end_date)} "
+        f"ice_age_end_date={_num(chronology.ice_age_end_date)}",
+        "# parameters: "
+        f"lambda_c={_num(params.lambda_c)} k_c={_num(params.k_c)} "
+        f"t_c={_num(params.t_c)} "
+        f"lambda_F={_num(params.lambda_F)} k_F={_num(params.k_F)} "
+        f"t_F={_num(params.t_F)} t_F2={_num(params.t_F2)} "
+        f"k_PF={_num(params.k_PF)} lambda_bg={_num(params.lambda_bg)}",
+        # Pinned by continuity at t_F2 rather than free, so it is reported
+        # separately -- feeding it back in as a parameter would not round-trip.
+        f"# lambda_F2: {_num(params.lambda_F2)} "
+        "(pinned by continuity at t_F2, not an independent parameter)",
+    ]
+    for c in constraints:
+        lines.append(
+            f"# constraint: {c.label}: {_num(c.true_age)} YBP -> "
+            f"{_num(c.secular_age)} yr apparent (relative residual "
+            f"{c.residual:+.1e})"
+        )
+    return lines
+
+
 def to_csv(
     model: GeneralModel,
     chronology: Chronology,
@@ -192,38 +262,12 @@ def to_csv(
         and R (``comment.char='#'``), but **not** by Excel, which shows them
         as rows.
     """
-    if version is None:
-        from . import __version__ as version
-    stamp = (generated or datetime.now(timezone.utc)).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-    params = model.params
     lines = [
         "# CARD calibrated time series",
-        f"# generated: {stamp}   card {version}",
-        f"# source: {description}",
-        "# chronology: "
-        f"age_of_earth={_num(chronology.age_of_earth)} "
-        f"flood_start_date={_num(chronology.flood_start_date)} "
-        f"flood_end_date={_num(chronology.flood_end_date)} "
-        f"ice_age_end_date={_num(chronology.ice_age_end_date)}",
-        "# parameters: "
-        f"lambda_c={_num(params.lambda_c)} k_c={_num(params.k_c)} "
-        f"t_c={_num(params.t_c)} "
-        f"lambda_F={_num(params.lambda_F)} k_F={_num(params.k_F)} "
-        f"t_F={_num(params.t_F)} t_F2={_num(params.t_F2)} "
-        f"k_PF={_num(params.k_PF)} lambda_bg={_num(params.lambda_bg)}",
-        # Pinned by continuity at t_F2 rather than free, so it is reported
-        # separately -- feeding it back in as a parameter would not round-trip.
-        f"# lambda_F2: {_num(params.lambda_F2)} "
-        "(pinned by continuity at t_F2, not an independent parameter)",
+        *header_lines(model, chronology, constraints=constraints,
+                      description=description, generated=generated,
+                      version=version),
     ]
-    for c in constraints:
-        lines.append(
-            f"# constraint: {c.label}: {_num(c.true_age)} YBP -> "
-            f"{_num(c.secular_age)} yr apparent (relative residual "
-            f"{c.residual:+.1e})"
-        )
-
     lines.append(",".join(COLUMNS))
 
     ages = sample_ages(model, chronology, points,

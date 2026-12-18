@@ -122,6 +122,47 @@ def test_a_full_forward_and_inverse_solve_needs_only_the_stdlib():
     assert float(round_trip) == pytest.approx(3000.0, abs=1e-6)
 
 
+def test_fossil_ranges_need_only_the_stdlib():
+    """
+    card.ranges runs in the browser worker beside the models, so the same rule.
+
+    Load, map, window and bin, with numpy and scipy unimportable.
+    """
+    out = run_snippet("""
+        import sys
+
+        class Blocked:
+            def find_spec(self, name, path=None, target=None):
+                if name.split('.')[0] in ('numpy', 'scipy'):
+                    raise ImportError(f'{name} is blocked by this test')
+                return None
+
+        sys.meta_path.insert(0, Blocked())
+
+        from card.calibrate import solve_flood_rate
+        from card.chronology import Chronology
+        from card.ranges import (parse_dataset, map_intervals, window_for,
+                                 rate_bins)
+        chronology = Chronology()
+        model = solve_flood_rate(pre_flood_secular_age=541e6,
+                                 post_flood_secular_age=66e6,
+                                 ice_age_secular_age=12000.0,
+                                 chronology=chronology).model
+        dataset = parse_dataset({
+            'schema': 'card.ranges/1', 'label': 'x', 'unit': 'Ma',
+            'intervals': [
+                {'label': 'in', 'fad_early': 300, 'fad_late': 290,
+                 'lad_early': 260, 'lad_late': 252},
+                {'label': 'out', 'fad_early': 50, 'fad_late': 40,
+                 'lad_early': 0.0117, 'lad_late': 0, 'extant': True}]})
+        mapped = map_intervals(model, chronology, dataset.intervals)
+        window = window_for(mapped, chronology)
+        bins = rate_bins(mapped, chronology)
+        print(window.layout, sum(b.originations for b in bins))
+    """)
+    assert out == "split 2"
+
+
 def test_fitter_access_does_not_load_emcee_or_h5py():
     """The fitter's heavy dependencies are imported inside the methods that
     need them, so holding a reference to MCMCFitter costs nothing."""

@@ -54,6 +54,14 @@ jobs:
         # regenerated fails here rather than shipping a wrong chart.
         run: python web/tools/generate_precomputed.py --check
 
+      - name: The fossil datasets must match their PBDB snapshots
+        # Offline: each web/data/*-pbdb.json is rebuilt from the raw PBDB
+        # responses committed beside it, so a change to the conversion or to
+        # pbdb-datasets.json that nobody rebuilt fails here. Whether PBDB has
+        # moved since is a separate question (`fetch_pbdb.py --drift`), and
+        # deliberately not one CI asks.
+        run: python web/tools/fetch_pbdb.py --check
+
       - name: Typecheck
         working-directory: web
         run: npm run typecheck

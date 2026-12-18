@@ -1,12 +1,14 @@
 """
 Command-line entry point: ``card <command> ...``.
 
-Four commands, all of which are thin wrappers over the package API:
+Six commands, all of which are thin wrappers over the package API:
 
     card init myrun.yaml        write a starter run config to edit
     card fit myrun.yaml         run the MCMC a config file describes
     card calibrate myrun.yaml   solve the same constraints deterministically
     card series myrun.yaml      write the calibrated time series as CSV
+    card ranges data.json --config myrun.yaml
+                                map fossil ranges through it, as CSV
     card schema                 print the parameter/chronology JSON schema
 
 ``card fit`` is the config-driven form of `examples/run_card_mcmc.py`: it
@@ -82,6 +84,31 @@ def _build_parser() -> argparse.ArgumentParser:
     series.add_argument("-n", "--points", type=int, default=400,
                         help="grid size before the breakpoint and anchor "
                              "unions (default: 400)")
+
+    from .ranges import CSV_TABLES, POLICIES
+
+    ranges = subparsers.add_parser(
+        "ranges",
+        help="map fossil ranges through a config's calibration and write "
+             "their rate bins (or every range) as CSV")
+    ranges.add_argument(
+        "dataset",
+        help="a card.ranges/1 .json or .csv file; the bundled PBDB clades "
+             "are web/data/*-pbdb.json in the repository")
+    ranges.add_argument("--config", required=True,
+                        help="run config whose constraints set the "
+                             "calibration")
+    ranges.add_argument("--policy", choices=POLICIES, default=POLICIES[0],
+                        help="how a range is read off its two brackets "
+                             f"(default: {POLICIES[0]})")
+    ranges.add_argument("--table", choices=CSV_TABLES, default=CSV_TABLES[0],
+                        help="rate bins, or one row per range "
+                             f"(default: {CSV_TABLES[0]})")
+    ranges.add_argument("-o", "--output",
+                        help="write here instead of standard output")
+    ranges.add_argument("--generated", default=None,
+                        help="ISO 8601 timestamp for the header (default: "
+                             "now); fixing it makes the file reproducible")
 
     schema = subparsers.add_parser(
         "schema", help="print the model parameter spec as JSON Schema")
@@ -310,6 +337,67 @@ def _run_series(args) -> int:
     return 0
 
 
+# ------------------------------------------------------------------ ranges
+def _run_ranges(args) -> int:
+    """
+    Solve exactly, map a dataset through the model, then write the CSV.
+
+    The same path as `card series`: `RunConfig.solve_exactly` for the model,
+    and `card.ranges.to_csv` -- the function behind the web app's fossil-rate
+    download -- for the bytes.
+    """
+    from datetime import datetime, timezone
+
+    from .ranges import load_dataset, to_csv
+    from .series import SeriesConstraint
+
+    generated = None
+    if args.generated:
+        try:
+            generated = datetime.fromisoformat(
+                args.generated.replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError(
+                f"--generated must be an ISO 8601 time such as "
+                f"2026-12-07T12:00:00Z, got {args.generated!r}") from None
+        if generated.tzinfo is None:
+            generated = generated.replace(tzinfo=timezone.utc)
+
+    dataset = load_dataset(args.dataset)
+    config = RunConfig.from_file(args.config)
+    result = config.solve_exactly()
+    ordered = sorted(config.constraints,
+                     key=lambda c: c.young_age, reverse=True)
+
+    text = to_csv(
+        result.model,
+        config.chronology,
+        dataset,
+        policy=args.policy,
+        table=args.table,
+        constraints=[
+            SeriesConstraint(
+                label=c.label or f"{c.young_age:g} YBP",
+                true_age=c.young_age,
+                secular_age=c.secular_age,
+                residual=residual,
+            )
+            for c, residual in zip(ordered, result.residuals)
+        ],
+        description=(f"card ranges {os.path.basename(args.dataset)} "
+                     f"--config {os.path.basename(args.config)}"),
+        generated=generated,
+    )
+
+    if args.output:
+        with open(args.output, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+        print(f"wrote {args.output}", file=sys.stderr)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
 # ------------------------------------------------------------------ schema
 def _run_schema(args) -> int:
     if args.chronology:
@@ -330,6 +418,7 @@ _COMMANDS = {
     "fit": _run_fit,
     "calibrate": _run_calibrate,
     "series": _run_series,
+    "ranges": _run_ranges,
     "schema": _run_schema,
 }
 

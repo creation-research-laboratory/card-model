@@ -30,7 +30,7 @@ nvm use           # Node 18 is EOL and cannot run vitest 4 / vite 8
 npm install
 npm run setup     # build the card wheel, vendor Pyodide, regenerate presets
 npm test          # fast unit tests
-npm run test:live # boots a real Pyodide interpreter (~2 s)
+npm run test:live # boots a real Pyodide interpreter (~35 s, mostly the fossil-range sweep)
 npm run dev       # the app at http://localhost:8423
 ```
 
@@ -43,7 +43,7 @@ The headless tests use `DirectTransport` in Node, so it is still the only thing
 that exercises the Worker path by hand, and it is where the Phase 2 boot stall
 would be reproduced.
 
-## The three charts
+## The charts
 
 **Apparent age vs. true age** mirrors `card.plotting.plot_age_comparison`: two
 series on log-log axes, the model against the constant-rate reference where
@@ -82,6 +82,61 @@ significant figures; interpolating at the precomputed layer's ~0.03% would put
 13.7% error on the Silurian. Unit boundaries live in `data/ics-units.json` and
 are **provisional** until checked against the published ICS chart.
 
+**Fossil ranges in young-earth time** (`TaxonRangeChart`) maps a FAD/LAD
+dataset through the calibration — Proboscidea, Testudines or Ammonoidea from
+PaleobioDB, fetched on selection from `data/*-pbdb.json`. One row per family or
+order, expanding to one per taxon (capped at 100, then "show more"); a bar from
+first appearance to last, whiskers for the brackets, a point where the two are
+one instant. When ranges sit on both sides of the Flood's end the axis splits
+into two panels sharing the rows — the Flood in days, the era after it in
+years, never converted into each other — with widths following the data.
+Which layout and scale to use comes from `card.ranges.window_for`; the
+geometry is `src/charts/rangeLayout.ts`. Colour encodes one thing, whether a
+range begins inside the Flood or after it, using the same two validated slots.
+A band above the rows shows standing diversity per rate bin. Extent and scale
+toggles re-window locally through the `ranges.ts` port, with no round trip to
+the source.
+
+**Your own data.** Drop a CSV or JSON file on the fossil chart, or open one
+(`DatasetUpload`, wired by `FossilRanges`). It is parsed in the page by
+`parseDatasetFile` — the same entry point the bundled files take — so an
+upload costs no network request and no Pyodide boot, and a bad file is refused
+in the package's words, naming the line, while the previous chart stays up.
+Nothing is kept: the dataset lives in page state and the control says it is
+gone on reload. The CSV layout is `card.ranges.csv_document`'s: column names
+carry the unit (`fad_early_ma`, `_ka`, `_yr`), and `# key: value` lines above
+them set the label, rank and source; "Using your own data" under the control
+shows it and offers a template. A **Range** control picks the policy that
+reads each dated bracket into a range (midpoints, longest, shortest).
+
+**Post-Flood speciation rate** (`PostFloodRates`), a table above the chart,
+one row per clade (and the uploaded file): how many taxa first appear after
+the Flood, divided by the years from its end to the present. The count is the
+window census the chart colours by, so the two cannot disagree. The shown
+clade's row comes from the chart's own mapping and changes with it; the
+others are re-mapped through the same source once the calibration has held
+still for 150 ms (`RATE_SETTLE_MS`), so a slider drag on the live model does
+not queue a batch per step. All three bundled clades are fetched for it. What
+moves the number is measured and stated beside it: the post-Flood boundary,
+the range policy and custom parameters change the count, the chronology sets
+the years, and the Ice Age setting changes nothing — a test checks that on
+every preset and policy, because the table says so.
+
+**Binned rates** (`RatePanel`), below the chart, for the clade on screen: the
+share of first appearances inside the Flood year as the headline, then
+first and last appearances in bins fixed to the Flood: per day inside it, per
+year after it, each phase on its own chart and never converted. This is the
+measure that does respond to the Ice Age setting and `k_PF`. Bins where most
+ranges are shorter than the bin show first appearances alone (≈), because
+there the two counts coincide by construction. The peak bin, a note on
+first appearances tied to the Flood's end, and the plan's caveats are stated
+beside it; power-user mode hides those notes and caveats, which the CSV keeps
+in its header. Its **Download CSV**
+(rate bins, or every range with its young-earth dates) is written by
+`card.ranges.to_csv` in Pyodide, so like the series download it needs the
+live model; it is byte-identical to `card ranges <dataset> --config
+<run.yaml>`, which the live suite checks.
+
 Colors are the first two categorical slots of the reference palette, validated
 in both modes: worst CVD separation ΔE 24.7 light / 26.8 dark against a ≥ 8
 target, contrast ≥ 3:1. Both charts carry a crosshair tooltip and a collapsed
@@ -114,6 +169,16 @@ is to boot the live source.
 **`PyodideSource`** calls `card` for real, through `src/worker/bridge.py`. It
 holds no model logic, deliberately.
 
+**`src/model/ranges.ts`** is the one exception to "no model logic in
+TypeScript". To answer a fossil dataset — bundled or uploaded — without
+booting Pyodide, the precomputed source needs `card.ranges`' parsing (JSON and
+CSV), range policies, window and rate bins, so they are ported. The port is
+held to the package exactly: the live suite feeds it the package's own mapped
+ages for every preset and bundled dataset and requires identical windows and
+bins, and both CSV readers must turn every case in
+`tests/data/ranges_csv_cases.json` into the same document or the same error.
+Only the age mapping itself is interpolated (see Accuracy).
+
 **`ModelSourceManager`** decides when Pyodide starts. **It does not start on
 page load.** That is the direct consequence of the Phase 2 measurements: 42 s to
 download at a measured 142 kB/s, ~12 s at 4 Mbps. It starts when the user
@@ -136,6 +201,26 @@ Both grew when `k_F` sharpened the curve: just younger than the Flood,
 log-spaced in time-since-the-breakpoint over the window where the rate is still
 moving — computed from the model, since `k_F` and `k_PF` differ by three orders
 of magnitude and one fixed window would suit neither.
+
+### Fossil ranges
+
+`ModelSource.intervals` maps a FAD/LAD dataset through a calibration. The
+precomputed source interpolates each age on the preset's grid, and inside the
+Flood a percentage is the wrong measure — an ammonoid genus lasts a median of
+about two days — so `PRECOMPUTED_RANGE_ACCURACY` (in `ranges.ts`) states the
+bound in hours there. `ranges.live.test.ts` asserts it at the bundled datasets'
+ages and at the middle of every in-Flood grid segment of all 70 presets, which
+is where an upload could land worst:
+
+| | worst measured | claimed |
+| --- | --- | --- |
+| in-Flood true age | 17.4 hours | 24 hours |
+| post-Flood true age | 0.047% | 0.1% |
+
+Layouts and censuses agree in both sources for all 210 preset × dataset pairs.
+Rate bins inside the Flood can differ by a range or a few that sit within a
+day of a bin edge (7 of 210 pairs, at most 5 ranges moved). Mapping the
+2,836-row ammonoid set live takes ~150 ms in Node's Pyodide.
 
 Too coarse to quote as an exact figure, which is why `ModelSource.exact` exists
 and why the UI must mark interpolated scalars. The solved *parameters* and
@@ -250,10 +335,17 @@ else. `#` lines are comments to pandas and R, but not to Excel.
 ## Power-user mode
 
 A checkbox in the header strips the explanatory prose and tightens the spacing,
-remembered in `localStorage`. It hides *explanation* only — warnings, errors,
+remembered in `localStorage`. It hides *explanation* — warnings, errors,
 units and the `≈` marking on interpolated values are shown in every mode, and
 the per-parameter descriptions are visually hidden rather than removed so
 `aria-describedby` still resolves.
+
+The fossil section is the exception. There, power-user mode also hides the
+notes and caveats around the range chart, the rate table and the rate panel:
+the interpolation and out-of-view notes, the turnover and Flood's-end
+warnings, and the plan's caveats. Errors, units, the dataset's source and the
+rate panel's `≈` marks (explained on hover) stay. The downloaded CSV keeps
+every caveat in its header, because the file travels without the page.
 
 ## Deployment
 
@@ -281,12 +373,16 @@ is the model in `src/` at the commit that deployed it.
 | --- | --- |
 | `presets/presets.json` | single source of truth; read by TS and Python |
 | `tools/generate_precomputed.py` | emits the first-paint layer; `--check` guards staleness |
+| `tools/fetch_pbdb.py` | fetches fossil FAD/LAD data from PBDB; `--check` rebuilds offline from snapshots |
+| `data/pbdb-datasets.json` | which clades are bundled, by PBDB taxon id, at which rank |
+| `data/*-pbdb.json` | generated, **committed** — the bundled `card.ranges/1` datasets |
+| `data/pbdb/*.snapshot.json.gz` | the raw PBDB responses each dataset is built from |
 | `tools/build_wheel.sh` | builds the `card` wheel from this repo |
 | `tools/vendor-pyodide.mjs` | copies the runtime out of `node_modules` |
-| `src/model/` | `ModelSource` and its two implementations |
+| `src/model/` | `ModelSource` and its two implementations; `ranges.ts`, the port of `card.ranges` |
 | `src/worker/` | Pyodide runtime, transports, and `bridge.py` |
-| `src/charts/` | the three figures, plus the breakpoint markers |
-| `src/ui/` | the shell, the panels, and the persisted preferences |
+| `src/charts/` | the four figures, the breakpoint markers, and `rangeLayout.ts` (the fossil chart's geometry) |
+| `src/ui/` | the shell, the panels (`FossilRanges` with `DatasetUpload`, `PostFloodRates` and `RatePanel` for the fossil chart), and the persisted preferences |
 | `public/precomputed.json` | generated, **committed** — deployed content |
 | `spike/` | the Phase 2 go/no-go measurements |
 

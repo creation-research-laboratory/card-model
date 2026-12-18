@@ -15,6 +15,8 @@ import {
   PrecomputedSource, bodyFileName,
   type BodyLoader, type PrecomputedData, type PresetBody,
 } from "./PrecomputedSource.js";
+import { parseDataset } from "./ranges.js";
+import type { IntervalDataset } from "./types.js";
 
 const WEB = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const PUBLIC = join(WEB, "public");
@@ -43,6 +45,13 @@ export function presetWithBody(key: string) {
 
 export function makeSource(data: PrecomputedData = precomputedData) {
   return new PrecomputedSource(data, diskBodyLoader);
+}
+
+/** A bundled PBDB dataset, parsed as the browser would: `proboscidea` etc. */
+export function bundledDataset(name: string): IntervalDataset {
+  return parseDataset(JSON.parse(
+    readFileSync(join(WEB, "data", `${name}-pbdb.json`), "utf8"),
+  ));
 }
 
 /** The shipped default request, with every dimension filled in. */

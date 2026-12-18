@@ -155,6 +155,173 @@ export interface GeologicColumn {
   readonly exact: boolean;
 }
 
+// ---------------------------------------------------------------------------
+// Fossil ranges -- or any labelled secular-age intervals. Mirrors
+// `card.ranges`; the live suite holds the two to identical output.
+// ---------------------------------------------------------------------------
+
+/** How a range is read off its two brackets. See `rangeFor` in ranges.ts. */
+export type RangePolicy = "midpoint" | "maximum" | "minimum";
+
+/** What the fossil-range CSV holds: `card.ranges.CSV_TABLES`. */
+export type RangesCsvTable = "bins" | "ranges";
+
+/** What a window covers: the data, the whole timeline, or the Flood year. */
+export type WindowExtent = "data" | "full" | "flood";
+
+/**
+ * How a window is drawn. `split` is two panels sharing rows -- the Flood in
+ * days, the post-Flood period in years -- broken at the Flood's end. `full`
+ * is one linear axis, Creation to the present.
+ */
+export type WindowLayout = "post_flood" | "flood" | "split" | "full";
+
+export type AxisScale = "linear" | "log";
+
+/** Inside the Flood bins are days after its onset; after it, years after its end. */
+export type RatePhase = "flood" | "post_flood";
+
+/**
+ * One range, as two bracketed observations, in secular years before present.
+ *
+ * Neither appearance is a date: each is known to a bracket, `early` the
+ * oldest it could be and `late` the youngest. For PaleobioDB data those are
+ * stratigraphic bin edges.
+ */
+export interface TaxonInterval {
+  readonly label: string;
+  /** The row a chart collapses this into; null if unassigned. */
+  readonly group: string | null;
+  /** Unique within a dataset when present. Labels need not be. */
+  readonly id: string | null;
+  /** Living (its LAD is the present), extinct, or unknown (treated as extinct). */
+  readonly extant: boolean | null;
+  readonly occurrences: number | null;
+  readonly fadEarly: number;
+  readonly fadLate: number;
+  readonly ladEarly: number;
+  readonly ladLate: number;
+}
+
+/** A parsed `card.ranges/1` file. Bounds are always years, whatever `unit` says. */
+export interface IntervalDataset {
+  readonly label: string;
+  /** "species", "genus": a curve of originating genera is not a speciation curve. */
+  readonly rank: string | null;
+  /** The rank `TaxonInterval.group` names. */
+  readonly groupRank: string | null;
+  /** Overrides every row's `extant`; applied when the file is parsed. */
+  readonly cladeExtinct: boolean;
+  /** The unit the source file was in. */
+  readonly unit: "Ma" | "ka" | "yr";
+  /** Provenance, carried through unread. */
+  readonly source: Readonly<Record<string, unknown>> | null;
+  readonly intervals: readonly TaxonInterval[];
+}
+
+/** One interval in young-earth time. Every `*Age` is an AGE. */
+export interface MappedInterval {
+  readonly label: string;
+  readonly group: string | null;
+  readonly id: string | null;
+  readonly extant: boolean | null;
+  readonly occurrences: number | null;
+  /** FAD and LAD under the policy, secular years; the LAD is 0 if living. */
+  readonly fadSecularAge: number;
+  readonly ladSecularAge: number;
+  /** The FAD is within the calibration. The LAD may be mapped even if not. */
+  readonly inRange: boolean;
+  readonly fadTrueAge: number | null;
+  readonly ladTrueAge: number | null;
+  /** (early, late) true AGEs; a bound past the calibration is null. */
+  readonly fadBracketTrue: readonly [number | null, number | null];
+  /** Null for a living taxon, whose LAD is the present by assertion. */
+  readonly ladBracketTrue: readonly [number | null, number | null] | null;
+  /** True years, FAD to LAD; null unless both are in range. */
+  readonly durationTrue: number | null;
+  /** Secular years per true year across the range; null at zero duration. */
+  readonly acceleration: number | null;
+  /** One instant: one stratigraphic bin. */
+  readonly zeroLength: boolean;
+}
+
+/**
+ * The part of the timeline to draw, and how. Named `RangeWindow` because the
+ * DOM already owns `Window`.
+ *
+ * The FAD census -- `outOfRange + preFlood + inFlood + postFlood` -- always
+ * sums to the number of intervals, whatever the extent.
+ */
+export interface RangeWindow {
+  readonly extent: WindowExtent;
+  readonly layout: WindowLayout;
+  /** (oldest, youngest) true AGE the window covers. */
+  readonly trueAgeSpan: readonly [number, number];
+  /** (first, last) day after the Flood's onset its panel covers; null if none. */
+  readonly floodDays: readonly [number, number] | null;
+  /** (first, last) year after the Flood's end its panel covers; null if none. */
+  readonly postFloodYears: readonly [number, number] | null;
+  readonly floodScale: AxisScale;
+  readonly postFloodScale: AxisScale;
+  readonly visible: number;
+  readonly clippedOld: number;
+  readonly clippedYoung: number;
+  readonly outOfRange: number;
+  readonly preFlood: number;
+  readonly inFlood: number;
+  readonly postFlood: number;
+}
+
+/**
+ * Originations and extinctions in one bin. Per day inside the Flood, per year
+ * after it, and never converted into each other.
+ */
+export interface RateBin {
+  readonly phase: RatePhase;
+  readonly lo: number;
+  readonly hi: number;
+  readonly originations: number;
+  readonly extinctions: number;
+  readonly originationRate: number;
+  readonly extinctionRate: number;
+  /** Ranges present at any time in the bin. */
+  readonly standingDiversity: number;
+  /** Median duration of the ranges originating here, in the bin's unit. */
+  readonly medianDuration: number | null;
+  /**
+   * False when that median is shorter than the bin: most taxa start and end
+   * in the same bin, so origination and extinction coincide by construction.
+   */
+  readonly turnoverResolved: boolean;
+}
+
+export interface IntervalOptions {
+  readonly policy?: RangePolicy;
+  readonly extent?: WindowExtent;
+}
+
+/** A dataset under one calibration: mapped, windowed and binned. */
+export interface MappedSeries {
+  readonly intervals: readonly MappedInterval[];
+  readonly window: RangeWindow;
+  readonly bins: readonly RateBin[];
+  readonly policy: RangePolicy;
+  /**
+   * False from the precomputed source, which interpolates. Inside the Flood
+   * its positions are good to a bound stated in hours, not a percentage --
+   * see `PRECOMPUTED_RANGE_ACCURACY` in ranges.ts.
+   */
+  readonly exact: boolean;
+}
+
+/** Thrown when an interval dataset fails validation. */
+export class DatasetError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "DatasetError";
+  }
+}
+
 /** Thrown when a source is asked for something it structurally cannot answer. */
 export class UnsupportedRequestError extends Error {
   constructor(message: string) {

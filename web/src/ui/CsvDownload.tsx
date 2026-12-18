@@ -38,6 +38,22 @@ function filenameFor(calibration: Calibration, points: number): string {
   return `card-${scenario}-${points}rows.csv`;
 }
 
+/** Hands CSV text to the browser as a download named `fileName`. */
+export function saveCsv(text: string, fileName: string): void {
+  // A blob rather than a data: URI — 20,000 rows is ~1.5 MB, past what
+  // some browsers accept in a URL.
+  const url = URL.createObjectURL(
+    new Blob([text], { type: "text/csv;charset=utf-8" }),
+  );
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.click();
+  // Revoking immediately can cancel the download in some browsers; one
+  // turn of the event loop is enough for the click to have been taken.
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
 export function CsvDownload({
   calibration, onDownload, willStartDownload, disabled,
 }: Props) {
@@ -50,19 +66,7 @@ export function CsvDownload({
     setBusy(true);
     setError(null);
     try {
-      const text = await onDownload(points);
-      // A blob rather than a data: URI — 20,000 rows is ~1.5 MB, past what
-      // some browsers accept in a URL.
-      const url = URL.createObjectURL(
-        new Blob([text], { type: "text/csv;charset=utf-8" }),
-      );
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = filenameFor(calibration, points);
-      anchor.click();
-      // Revoking immediately can cancel the download in some browsers; one
-      // turn of the event loop is enough for the click to have been taken.
-      setTimeout(() => URL.revokeObjectURL(url), 0);
+      saveCsv(await onDownload(points), filenameFor(calibration, points));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
     } finally {

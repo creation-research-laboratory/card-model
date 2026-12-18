@@ -11,6 +11,7 @@ card init myrun.yaml         # write a documented starter config
 card fit myrun.yaml          # run the MCMC, write chain + figures + summary
 card calibrate myrun.yaml    # solve the same constraints exactly
 card series myrun.yaml       # write the calibrated time series as CSV
+card ranges data.json --config myrun.yaml   # map fossil ranges through it, as CSV
 card schema                  # print the parameter spec as JSON Schema
 card --version
 ```
@@ -237,6 +238,63 @@ but **not** to Excel, which shows them as rows.
 The web app's download button calls the same `card.series.to_csv`, so a file
 fetched from the site and one written here are byte-identical for the same
 model, grid and timestamp.
+
+## Fossil ranges
+
+`card ranges` maps a dataset of fossil ranges — or any labelled secular-age
+intervals — through the model a config calibrates, and writes either the
+origination and extinction counts in bins fixed to the Flood (the default) or
+every range with its young-earth dates:
+
+```bash
+card ranges web/data/proboscidea-pbdb.json --config myrun.yaml
+card ranges web/data/ammonoidea-pbdb.json --config myrun.yaml --policy maximum
+card ranges my-taxa.csv --config myrun.yaml --table ranges -o ranges.csv
+card ranges data.json --config myrun.yaml --generated 2026-12-07T12:00:00Z
+```
+
+The dataset is a `card.ranges/1` JSON file or the same thing as a CSV (see
+`card.ranges.parse_csv`). The three bundled clades are `web/data/*-pbdb.json` in
+the repository; they are not installed with the package, so the argument is
+required. `--policy` is how a range is read off its two brackets — `midpoint`
+(default), `maximum` or `minimum`. `--generated` fixes the header's timestamp,
+the only value in the file not derived from its inputs, so a run can be
+reproduced byte for byte.
+
+Inside the Flood the bins are days after its onset and the rates are per day;
+after it, years after its end and per year. Every row says which in its `unit`
+column, and nothing converts one into the other — an in-Flood count annualised
+is a number quoted without its denominator. The header carries the series
+file's provenance, then the dataset, the census of first appearances, the
+aggregate post-Flood rate with why it barely moves, and the caveats that go
+with every such number:
+
+```text
+# CARD fossil ranges: rate bins
+# generated: 2026-12-07T12:00:00Z   card 0.1.0
+# source: card ranges proboscidea-pbdb.json --config myrun.yaml
+# chronology: age_of_earth=6056.0 flood_start_date=1656.0 ...
+# parameters: lambda_c=1.0 k_c=0.0 t_c=1.0 lambda_F=... k_F=... k_PF=...
+# lambda_F2: 318926.84149306716 (pinned by continuity at t_F2, not an independent parameter)
+# constraint: Cretaceous-Paleogene boundary: 4399.0 YBP -> 66000000.0 yr apparent (relative residual -5.6e-16)
+# dataset: Proboscidea: 217 intervals, rank species, grouped by family
+# dataset source: The Paleobiology Database, https://paleobiodb.org/, txn:43230, retrieved 2026-12-07T20:14:50Z, not yet reviewed
+# range policy: midpoint (each appearance at its bracket's midpoint)
+# census: of 217 first appearances, 0 are older than the calibration reaches, 0 fall before the Flood, 0 inside it and 217 after it; 0 of those sit exactly on its end
+# post-Flood rate: 217 first appearances in 4399.0 years, 0.049329393043873605 per year. ...
+# caveat: first appearances in young-earth time under an assumed calibration, not a measured speciation rate. ...
+phase,lo,hi,unit,originations,extinctions,origination_rate,extinction_rate,standing_diversity,median_duration,turnover_resolved
+```
+
+Where `turnover_resolved` is `false`, most ranges originating in the bin are
+shorter than the bin, so their first and last appearances fall in it together
+and the two counts coincide by construction. Read the origination count there,
+not the difference.
+
+The web app's fossil-rate download calls the same `card.ranges.to_csv`, so the
+two are byte-identical for the same model, dataset, policy and timestamp; the
+web app's live test suite checks it for all three bundled clades and an
+uploaded CSV.
 
 ## Using configs from Python
 
