@@ -596,21 +596,27 @@ To illustrate the use of the CARD package and approach we have proposed in this 
 As there are many possible choices for the various parameters and date pairs, we will restrict ourselves to three examples that illustrate various types of constraints and assumptions.
 We encourage readers to access the web app and code, and explore other examples and assumptions that may be of interest to them. 
 
-### a. Example 1: Masoretic chronology, Flood ends at the K-Pg boundary, Ice Age ends at 1123 years after the Flood
+### a. Example 1: Masoretic chronology, Flood ends at the K-Pg boundary, Ice Age ends at 2560 YBP
 
 This example combination of parameters is available in the CARDulator web app and uses the same set of three matched date pairs as the corresponding example in Section III.C.
 Figure @fig-age-curve shows the forward age curve under the calibrated flood-only model for this example.
+In this example, $\lambda(t)$ instantaneously peaks at the start of the Flood at roughly ~4.5 billion times the background decay rate, and then decays in roughly a linear fashion (exponential decay parameter is ~9.6 years$^{-1}$) down to ~320,000 times the background rate at the end of the Flood. 
+After the Flood, the rate reaches 1% of the background rate at about 3600 years after the Flood, or about 1200 A.D.
+Table @tbl-example-1 shows the length of time of each geologic epoch for this example. 
+In this example, due to much higher acceleration of the decay rates very early on in the Flood compared to the later stages, the entire Paleozoic takes only ~36 days, while the Cretaceous alone is nearly 300 days. 
+These drastically different timescales have significant implications for the rates of sedimentation, erosion, and other geologic processes during the Flood year.
 
-### b. Example 2: Septuagint chronology, Flood ends at the Plio-Pleistocene transition, Ice Age ends at 4200 YBP
+### b. Example 2: Septuagint chronology, Flood ends at the Neogene/Quaternary boundary, Ice Age ends at 4200 YBP
 
 This example combination of parameters is available in the CARDulator web app and uses the same set of three matched date pairs as the corresponding example in Section III.C.
 Figure @fig-age-curve-Septuagint shows the forward age curve under the calibrated flood-only model for this example.
+In this example, $\lambda(t)$ instantaneously peaks at the start of the Flood at roughly ~7 billion times the background decay rate, and then decays in roughly a linear fashion (exponential decay parameter is ~13 years$^{-1}$) down to ~13,000 times the background rate at the end of the Flood. 
+After the Flood, the rate reaches 1% of the background rate at 2730 years after the Flood, or about 594 B.C.
+Table @tbl-example-2 shows the length of time of each geologic epoch for this example. 
+In this example, the Paleozoic and Mesozoic are highly compressed relative to example 1 (total of 60 days for both), while the Miocene and Pliocene periods constitute the majority of the Flood year (274 days).
 
 
 ## G. PRACTICAL GUIDELINES AND RECOMMENDATIONS
-- How to choose your assumptions and matched date pairs
-- How to run the model and interpret the outputs
-- Data set requirements
 
 Choosing matched date pairs is not a trivial task due to the requirements of constraining the parameters in @eq-general-model. 
 Poor choices for the matched date pairs may not result in a properly fitted model. 
@@ -638,10 +644,10 @@ The package requires Python 3.10 or later and depends on NumPy, SciPy, Matplotli
 ## A. LIMITATIONS OF THE MODEL
 
 It is important to keep in mind what the framework we have proposed does and does not say about the conversion between secular and young-earth ages.
-The framework provides a method to convert between secular and young-earth ages given a particular set of assumptions, without claiming anything about those underlying assumptions.
-We have proposed the framework such that multiple sets of assumptions can be tested and compared, and the implications of those assumptions can be explored through the use of the CARD software package.
+The framework provides a method to convert between secular and young-earth ages given a particular set of assumptions, without claiming anything about the reliability of those underlying assumptions.
+We have proposed the framework such that different assumptions can be tested and compared, and the predictions resulting from those assumptions can be explored through the use of the CARD software package.
 However, the models produced are only as good as the assumptions and data used to calibrate them. 
-Testing the predictions of a particular model against independent observations is a necessary step to determine if the assumptions are reasonable and consistent with both biblical and scientific evidence.
+Testing the predictions of a particular set of assumptions against independent observations is a necessary step to determine if the assumptions are reasonable and consistent with both biblical and scientific evidence.
 The previous section on example models and results illustrates how this can be done.
 
 ## B. IMPLICATIONS FOR YOUNG-EARTH CREATION STUDIES
@@ -803,3 +809,47 @@ plt.show()
 | `cli` | The `card` command | `card init`, `calibrate`, `fit`, `series`, `schema` |
 
 : {{< meta tbl-cap-modules >}} {#tbl-modules}
+
+
+| Geological Epoch | Secular Time Period | Example 1 Time period |
+|:--|:--|:----|
+| `Cambrian` | ~53 million years | 4.4 days |
+| `Ordovician` | ~42 million years | 4.1 days |
+| `Silurian` | ~23.5 million years | 2.6 days |
+| `Devonian` | ~61 million years | 7.1 days |
+| `Carboniferous` | ~60 million years | 8.8 days |
+| `Permian` | ~47 million years | 8.6 days |
+| `Triassic` | ~50 million years | 12 days |
+| `Jurassic` | ~57 million years | 21 days |
+| `Cretaceous` | ~77 million years | 297 days |
+| `Paleocene` | ~10 million years | 34 years |
+| `Eocene` | ~22 million years | 104 years |
+| `Oligocene` | ~11 million years | 80 years |
+| `Miocene` | ~18 million years | 304 years |
+| `Pliocene` | ~2.75 million years | 151 years |
+| `Pleistocene` | ~2.6 million years | 1174 years |
+| `Holocene` | ~11,700 years | 2549 years |
+
+: {{< meta tbl-cap-modules >}} {#tbl-example-1}}. 
+
+
+| Geological Epoch | Secular Time Period | Example 2 Time period |
+|:--|:--|:----|
+| `Cambrian` | ~53 million years | 2.8 days |
+| `Ordovician` | ~42 million years | 2.6 days |
+| `Silurian` | ~23.5 million years | 1.6 days |
+| `Devonian` | ~61 million years | 4.3 days |
+| `Carboniferous` | ~60 million years | 5.1 days |
+| `Permian` | ~47 million years | 4.8 days |
+| `Triassic` | ~50 million years | 6.3 days |
+| `Jurassic` | ~57 million years | 9.2 days |
+| `Cretaceous` | ~77 million years | 22.4 days |
+| `Paleocene` | ~10 million years | 4.8 days |
+| `Eocene` | ~22 million years | 15 days |
+| `Oligocene` | ~11 million years | 12 days |
+| `Miocene` | ~18 million years | 55 days |
+| `Pliocene` | ~2.75 million years| 219 days |
+| `Pleistocene` | ~2.6 million years | 1130 years |
+| `Holocene` | ~11,700 years  | 4193 years |
+
+: {{< meta tbl-cap-modules >}} {#tbl-example-2}}. 
