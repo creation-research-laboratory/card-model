@@ -70,7 +70,17 @@ radioisotope dating, accelerated decay, young-earth creation, Flood geology, geo
 
 # ABSTRACT {.unnumbered}
 
-We present a general framework for deriving a calibrated model for accelerated radiometric decay that can be used to estimate the equivalent young-earth ages of rocks and geologic horizons given a secular age. The idea is based on specifying a time-dependent decay rate $\lambda(t)$ as a piecewise function that defines how the rate of radiometric decay evolves through time, with parameters that can be specified or solved for given appropriate data. We divide history into three periods: the Creation week up to the Flood, the year-long Flood, and the post-Flood period. Accelerated decay may occur during the Creation week and during the Flood, with an exponential decay of $\lambda(t)$ to return to the background rate $\lambda_{bg}$ in each period. Each time period may have its own decay constant. By specifying pairs of matched dates (corresponding young-earth and secular ages), it is possible to calibrate parameters to define an age model that relates secular ages to young-earth ages. Using this approach, we can calculate young-earth ages for various geological processes given their secular age, and vice versa. In this paper, we derive the general model and provide examples of calibrated age relationships based on various hypothesized matched date pairs. The predictions from these example models can then be used to calculate various parameters of relevance to young-earth creation studies, for example, the rates of sediment flux and mountain building during the Flood, the timing of the end of the Flood with regards to the geologic period, and the point at which the accelerated decay rates return to the background rate. The framework we propose is very flexible and can be used to explore the implications of accelerated decay for various creation issues.
+We present a general mathematical framework for converting between secular and the equivalent young-earth ages of rocks and geologic horizons. 
+We specify a time-dependent decay rate $\lambda(t)$ as a piecewise function that defines how the rate of radiometric decay evolves through time, with parameters that can be calibrated given appropriate data. 
+We divide history into three periods: the Creation week up to the Flood, the year-long Flood, and the post-Flood period. 
+Accelerated decay may occur during the Creation week and during the Flood.
+We define the temporal change in $\lambda(t)$ as a set of step increases followed by an exponential decay that returns to the background rate $\lambda_{bg}$. 
+Each time period may have its own step, with peak acceleration and decay constant defined separately. 
+By specifying pairs of matched dates (corresponding young-earth and secular ages), it is possible to calibrate parameters to define an age model that relates secular ages to young-earth ages. 
+Using this approach, we can calculate young-earth ages for various geological processes given their secular age, and vice versa, based on the matched date pairs. 
+In this paper, we derive the general model and provide examples of calibrated age relationships based on various hypothesized matched date pairs. 
+The predictions from a specific model can be used to calculate various parameters of relevance to young-earth creation studies, for example, the rates of sediment flux and mountain building during the Flood or the time at which accelerated decay rates reach some threshold relative to the background rate. 
+The framework we propose is very flexible and can be used to explore the specific implications of accelerated decay for various creation issues.
 
 
 # I. INTRODUCTION
