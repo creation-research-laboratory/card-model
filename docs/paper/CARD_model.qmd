@@ -409,8 +409,6 @@ The solved $k_F$ is large — the decay rate falls by more than four orders of m
 @fig-age-curve shows the forward age curve under the calibrated flood-only model.
 
 ### D. Least-squares calibration when there are more matched date pairs than free parameters
-- Least squares as a "best fit" approach to calibration
-- Overdetermined systems
 
 As noted in Section ***, for the particular setup of @eq-general-model we are using with three unknowns, we need exactly three constraints to solve for the parameters.
 However, if we have more than three matched date pairs, we can use a least-squares approach to find the best fit parameters that minimize the residuals between the predicted and observed ages.
@@ -423,7 +421,7 @@ In that case, the constraints might look like:
 - (115 ka, 2060 B.C.): Start of the Ice Age
 - (12 ka, 560 B.C.): End of the Ice Age
 
-*** continue discussion --> have not implemented LS in CARD yet. 
+The CARD software solves such over-determined problems by weighted least squares, described in Section IV.B.d, and reports how far each pair departs from the best-fitting model.
 
 ### E. Uncertainty quantification
 
@@ -513,7 +511,33 @@ A two-pair solution for $\lambda_F$ and $k_{PF}$, with $k_F$ fixed, is also prov
 Note that with three independent constraints and three unknowns, the solution is both unique and exact; however, the solution is dependent on the reliablity of the constraints, in particular the young-age ages that are assumed to be known.
 Uncertainty in the young-age ages can be handled via a Monte Carlo approach, which is discussed in the next section.
 
-### d. Bayesian Calibration
+### d. Least-Squares Calibration
+
+When there are more matched date pairs than free parameters, no parameter set will in general honor every pair, and the calibration instead seeks the parameters that miss them least.
+For $N$ pairs $(\tau_i, T_i)$ with uncertainties $\sigma_i$, the package minimizes
+
+$$
+\chi^2(\boldsymbol{\theta}) = \sum_{i=1}^{N} \left( \frac{T(\tau_i; \boldsymbol{\theta}) - T_i}{\sigma_i} \right)^2 ,
+$$ {#eq-chi2}
+
+which is the misfit term of @eq-logpost.
+The minimum is therefore the maximum-likelihood solution, which is also the peak of the posterior under flat priors, and it is used to initialize the MCMC walkers.
+If no uncertainties are given, each pair is weighted by its own secular age ($\sigma_i = T_i$), so that the fit minimizes relative misfit across ages ranging from thousands to hundreds of millions of years.
+The free parameters are searched in the same space used for sampling ($\log_{10}$ for $\lambda_F$ and $k_{PF}$, linear for $k_F$) within their physical bounds, and at least as many pairs as free parameters are required.
+
+Because $\chi^2$ is not convex, a single local search can converge to a poor local minimum, the same one that traps MCMC walkers (Section IV.B.e).
+The search is therefore a screened multi-start.
+First, $\chi^2$ is evaluated at 1024 quasi-random points spread evenly over the parameter space using a Halton sequence [@halton1960].
+Then, local searches using the bounded Levenberg–Marquardt method [@levenberg1944; @marquardt1963] are started from the twelve best of those points, twelve uniformly random points, and the default parameter values.
+The best of the resulting minima is kept.
+Because each forward age is computed in closed form, a complete fit takes about a tenth of a second.
+
+Parameter uncertainties are estimated from the curvature of $\chi^2$ at the minimum, using the covariance $(\mathbf{J}^\mathsf{T}\mathbf{J})^{-1}$, where $\mathbf{J}$ is the Jacobian of the normalized residuals.
+If no uncertainties were given, this covariance is scaled by the reduced chi-square $\chi^2/(N-p)$, where $p$ is the number of free parameters.
+The software reports $\chi^2$, its $N-p$ degrees of freedom, and each pair's normalized residual, which shows which constraints are in tension with the model.
+As a check, when $N = p$ the least-squares solution reproduces the exact solution of Section IV.B.c to within about $10^{-15}$.
+
+### e. Bayesian Calibration
 
 To propagate uncertainty in the assigned secular ages, or to use more constraints than unknowns, the package samples the posterior distribution of the free parameters with the affine-invariant ensemble sampler [@goodman2010] implemented in *emcee* [@foremanmackey2013]. 
 With independent Gaussian priors and Gaussian errors on the secular ages, the log-posterior is, to within a constant,
