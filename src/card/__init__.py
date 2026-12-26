@@ -19,6 +19,7 @@ Layout::
     card.parameters  — ParamSpec metadata consumed by fitters, plots and GUIs
     card.models      — DecayModel, ConstantDecayModel, GeneralModel, params
     card.calibrate   — deterministic solves from matched date pairs
+    card.least_squares — weighted least-squares fits to any number of pairs
     card.inference   — Bayesian fitting with emcee (HDF5 results)
     card.plotting    — figure generation (matplotlib)
 
@@ -63,6 +64,7 @@ _EXPORTS = {
     "SamplerConfig": "card.config",
     "example_config_text": "card.config",
     "load_config": "card.config",
+    "load_pairs_table": "card.config",
     # models
     "ConstantDecayModel": "card.models",
     "DecayModel": "card.models",
@@ -79,6 +81,10 @@ _EXPORTS = {
     # deterministic calibration
     "CalibrationResult": "card.calibrate",
     "solve_flood_rate": "card.calibrate",
+    # least squares over any number of matched pairs (numpy/scipy, lazily)
+    "LeastSquaresResult": "card.least_squares",
+    "fit_least_squares": "card.least_squares",
+    "flood_only_fixed_params": "card.least_squares",
     # series
     "SeriesConstraint": "card.series",
     "sample_ages": "card.series",
@@ -148,6 +154,12 @@ if TYPE_CHECKING:  # pragma: no cover
         SamplerConfig,
         example_config_text,
         load_config,
+        load_pairs_table,
+    )
+    from .least_squares import (
+        LeastSquaresResult,
+        fit_least_squares,
+        flood_only_fixed_params,
     )
     from .constants import (
         ACCEPTABLE_ERROR,

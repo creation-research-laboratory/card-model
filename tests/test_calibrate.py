@@ -328,3 +328,104 @@ def test_a_nearer_post_flood_contact_needs_a_gentler_flood():
     nq = solve_flood_rate(PC_C_SECULAR, 2.58e6, ICE_11500)
     assert nq.k_F > kpg.k_F
     assert nq.lambda_F > kpg.lambda_F
+
+
+# ---------------------------------------------------------------------------
+# A generic third pair
+#
+# The third pair used to be the end of the Ice Age, read from the chronology.
+# The decoupled solve only needs it to post-date the Flood, so any later AGE
+# will do; the Ice Age is now just the default.
+# ---------------------------------------------------------------------------
+
+def test_third_pair_defaults_to_the_end_of_the_ice_age(three_pair_solve):
+    explicit = solve_flood_rate(PC_C_SECULAR, KPG_SECULAR,
+                                third_secular_age=ICE_11500,
+                                third_age=DEFAULT_CHRONOLOGY.ice_age_end_age)
+    assert explicit.lambda_F == three_pair_solve.lambda_F
+    assert explicit.k_F == three_pair_solve.k_F
+    assert explicit.k_PF == three_pair_solve.k_PF
+
+
+def test_ice_age_secular_age_is_an_alias_for_the_third_pair(three_pair_solve):
+    """Kept so existing callers (the paper, the web bridge) are unchanged."""
+    aliased = solve_flood_rate(pre_flood_secular_age=PC_C_SECULAR,
+                               post_flood_secular_age=KPG_SECULAR,
+                               ice_age_secular_age=ICE_11500)
+    assert aliased.k_F == three_pair_solve.k_F
+
+
+@pytest.mark.parametrize("third_age, third_secular", [
+    (4398.0, 60e6),        # a year after the Flood
+    (4300.0, 2.0e6),       # a century after
+    (3500.0, 1.5e5),
+    (500.0, 520.0),        # well into the historical period
+])
+def test_a_third_pair_anywhere_after_the_flood_is_honored_exactly(
+        third_age, third_secular):
+    result = solve_flood_rate(PC_C_SECULAR, KPG_SECULAR,
+                              third_secular_age=third_secular,
+                              third_age=third_age)
+    assert result.max_abs_residual < 1e-12
+    present = DEFAULT_CHRONOLOGY.present_date
+    assert result.model.forward_age(third_age, present) == pytest.approx(
+        third_secular, rel=1e-12)
+    assert result.model.forward_age(
+        DEFAULT_CHRONOLOGY.flood_start_age, present) == pytest.approx(
+        PC_C_SECULAR, rel=1e-12)
+
+
+def test_an_explicit_third_age_ignores_the_chronologys_ice_age():
+    """With third_age given, moving the chronology's Ice Age changes nothing:
+    the solve no longer reads it."""
+    other = Chronology(age_of_earth=6056, flood_start_date=1656,
+                       flood_end_date=1657, ice_age_end_date=2000)
+    a = solve_flood_rate(PC_C_SECULAR, KPG_SECULAR, third_secular_age=2e6,
+                         third_age=4300.0)
+    b = solve_flood_rate(PC_C_SECULAR, KPG_SECULAR, third_secular_age=2e6,
+                         third_age=4300.0, chronology=other)
+    assert a.k_F == b.k_F and a.k_PF == b.k_PF
+
+
+def test_the_third_pair_is_reported_last_in_the_residuals():
+    result = solve_flood_rate(PC_C_SECULAR, KPG_SECULAR,
+                              third_secular_age=2e6, third_age=4300.0)
+    assert len(result.residuals) == 3
+
+
+@pytest.mark.parametrize("third_age, match", [
+    (DEFAULT_CHRONOLOGY.flood_end_age, "inside the Flood year"),
+    (DEFAULT_CHRONOLOGY.flood_end_age + 0.5, "inside the Flood year"),
+    (5000.0, r"must lie in \[0"),
+    (-1.0, r"must lie in \[0"),
+])
+def test_a_third_pair_that_does_not_post_date_the_flood_is_refused(
+        third_age, match):
+    with pytest.raises(ValueError, match=match):
+        solve_flood_rate(PC_C_SECULAR, KPG_SECULAR, third_secular_age=1e6,
+                         third_age=third_age)
+
+
+def test_a_third_pair_older_looking_than_the_flood_end_is_refused():
+    with pytest.raises(ValueError, match="must be younger than "
+                                         "post_flood_secular_age"):
+        solve_flood_rate(PC_C_SECULAR, KPG_SECULAR,
+                         third_secular_age=KPG_SECULAR * 2, third_age=4300.0)
+
+
+def test_the_third_pair_is_required():
+    with pytest.raises(ValueError, match="needs a third matched pair"):
+        solve_flood_rate(PC_C_SECULAR, KPG_SECULAR)
+
+
+def test_the_third_pair_cannot_be_given_twice():
+    with pytest.raises(ValueError, match="not both"):
+        solve_flood_rate(PC_C_SECULAR, KPG_SECULAR, ICE_11500,
+                         ice_age_secular_age=ICE_11500)
+
+
+def test_the_ice_age_alias_refuses_a_third_pair_elsewhere():
+    """The name would be a lie, so the call is refused rather than obeyed."""
+    with pytest.raises(ValueError, match="names the end of the Ice Age"):
+        solve_flood_rate(PC_C_SECULAR, KPG_SECULAR,
+                         ice_age_secular_age=2e6, third_age=4300.0)

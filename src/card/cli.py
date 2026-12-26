@@ -5,7 +5,7 @@ Four commands, all of which are thin wrappers over the package API:
 
     card init myrun.yaml        write a starter run config to edit
     card fit myrun.yaml         run the MCMC a config file describes
-    card calibrate myrun.yaml   solve the same constraints deterministically
+    card calibrate myrun.yaml   calibrate the same constraints deterministically
     card series myrun.yaml      write the calibrated time series as CSV
     card schema                 print the parameter/chronology JSON schema
 
@@ -16,7 +16,10 @@ calibrate`` needs no sampler at all — with the flood-only limit pinned and as
 many matched date pairs as there are unknown rates (two for ``lambda_F`` and
 ``k_PF``, three to add ``k_F``), the answer is an exact root solve (see
 `card.calibrate`), so it is the right command when the constraints are exact
-and the uncertainties are only there to satisfy the config schema.
+and the uncertainties are only there to satisfy the config schema.  With any
+other number of pairs it fits them by weighted least squares instead (see
+`card.least_squares`) and reports the fitted parameters with their standard
+errors and the chi-squared of the fit.
 
 Everything heavy (numpy, emcee, matplotlib) is imported inside the command that
 needs it, so ``card --help`` and ``card schema`` stay fast.
@@ -70,7 +73,8 @@ def _build_parser() -> argparse.ArgumentParser:
 
     calibrate = subparsers.add_parser(
         "calibrate",
-        help="solve a two-constraint config exactly, without sampling")
+        help="calibrate a config without sampling: an exact solve for two "
+             "or three pairs, weighted least squares for any other number")
     calibrate.add_argument("config", help="path to a run config")
 
     series = subparsers.add_parser(
@@ -240,40 +244,77 @@ def _run_fit(args) -> int:
 
 # --------------------------------------------------------------- calibrate
 def _run_calibrate(args) -> int:
+    from .least_squares import LeastSquaresResult
+
     config = RunConfig.from_file(args.config)
-    ordered = sorted(config.constraints,
-                     key=lambda c: c.young_age, reverse=True)
-    # Two pairs solve for lambda_F and k_PF; three solve for k_F as well.  The
-    # dispatch and its checks live on RunConfig, so `card calibrate` and
+    ordered = config.ordered_constraints()
+    # The dispatch — exact for two or three pairs, least squares otherwise —
+    # and its checks live on RunConfig, so `card calibrate` and
     # `sampler.initial_guess: calibrate` cannot solve different problems from
     # the same file.
-    result = config.solve_exactly()
-    solved_k_F = len(ordered) == 3
+    result = config.calibrate()
 
-    print(f"lambda_F = {result.lambda_F:.6g}  (x background)")
-    print(f"k_PF     = {result.k_PF:.6g}  /year")
-    if solved_k_F:
-        print(f"k_F      = {result.k_F:.6g}  /year  (solved; three pairs "
-              "determine all three rates)")
+    if isinstance(result, LeastSquaresResult):
+        _print_least_squares(result)
     else:
-        print(f"k_F      = {result.k_F:.6g}  /year  (held fixed; two pairs "
-              "cannot determine three rates)")
+        print(f"exact solve, {len(ordered)} matched pairs")
+        print(f"lambda_F = {result.lambda_F:.6g}  (x background)")
+        print(f"k_PF     = {result.k_PF:.6g}  /year")
+        if len(ordered) == 3:
+            print(f"k_F      = {result.k_F:.6g}  /year  (solved; three pairs "
+                  "determine all three rates)")
+        else:
+            print(f"k_F      = {result.k_F:.6g}  /year  (held fixed; two "
+                  "pairs cannot determine three rates)")
     print(f"lambda_F2 = {result.lambda_F2:.6g}  (x background, at the Flood's end)")
     print(f"Flood placed at DATE {result.flood_date:g} "
-          f"(AGE {ordered[0].young_age:g} YBP)")
-    for constraint, residual in zip(ordered, result.residuals):
+          f"(AGE {config.chronology.date_to_age(result.flood_date):g} YBP)")
+
+    normalized = getattr(result, "normalized_residuals", None)
+    for i, (constraint, residual) in enumerate(zip(ordered, result.residuals)):
         label = constraint.label or f"{constraint.young_age:g} YBP"
-        print(f"  {label}: target {constraint.secular_age:.6g} yr, "
-              f"relative residual {residual:+.1e}")
+        line = (f"  {label}: target {constraint.secular_age:.6g} yr, "
+                f"relative residual {residual:+.1e}")
+        if normalized is not None and result.weighting == "uncertainty":
+            line += f" ({normalized[i]:+.2f} sigma)"
+        print(line)
     return 0
+
+
+def _print_least_squares(result) -> None:
+    """The parameter block of `card calibrate` for a least-squares fit."""
+    print(f"weighted least squares, {result.n_pairs} matched pairs, "
+          f"{len(result.free_param_names)} free parameters "
+          f"({result.weighting} weighting)")
+    for name, is_log in zip(result.free_param_names, result.log_scale):
+        value = result.params[name]
+        error = result.std_errors[name]
+        # The standard error lives in the sampling space: log10 for the rates
+        # that span decades, so it reads as a factor rather than an offset.
+        spread = (f"+/- {error:.3g} in log10" if is_log
+                  else f"+/- {error:.3g}")
+        print(f"{name:<8} = {value:.6g}  ({spread})")
+    if result.dof > 0:
+        print(f"chi^2 = {result.chi_squared:.6g} on {result.dof} degree(s) of "
+              f"freedom (reduced {result.reduced_chi_squared:.4g})")
+    else:
+        print(f"chi^2 = {result.chi_squared:.3g} (exactly determined)")
+    print(f"{result.n_starts_at_best} of {result.n_starts} starts reached "
+          "this minimum")
+    if result.at_bounds:
+        print("WARNING: finished on a search bound: "
+              + ", ".join(result.at_bounds)
+              + ".  The bound, not the data, is setting those values.")
+    if not result.success:
+        print(f"WARNING: the optimizer did not converge: {result.message}")
 
 
 # ------------------------------------------------------------------ series
 def _run_series(args) -> int:
     """
-    Solve exactly, then write the CSV.
+    Calibrate (exactly, or by least squares), then write the CSV.
 
-    Goes through `RunConfig.solve_exactly` like `card calibrate`, so the two
+    Goes through `RunConfig.calibrate` like `card calibrate`, so the two
     commands cannot solve different problems from the same file, and through
     `card.series.to_csv` like the browser's download button, so the bytes
     match.
@@ -281,9 +322,8 @@ def _run_series(args) -> int:
     from .series import SeriesConstraint, to_csv
 
     config = RunConfig.from_file(args.config)
-    result = config.solve_exactly()
-    ordered = sorted(config.constraints,
-                     key=lambda c: c.young_age, reverse=True)
+    result = config.calibrate()
+    ordered = config.ordered_constraints()
 
     text = to_csv(
         result.model,
