@@ -24,7 +24,7 @@ crossref:
 # at the end of the manuscript both read these.  Sentence-style capitalization.
 fig-cap-general-model: "Schematic diagram of the general model showing model behavior."
 fig-cap-age-curve: "Secular age as a function of young age under the calibrated flood-only model."
-tbl-cap-notation: "Notation used throughout the paper (update)."
+tbl-cap-notation: "List of model parameters and their definitions used throughout the paper."
 tbl-cap-modules: "Main modules of the CARD package."
 format:
   docx:
@@ -70,80 +70,90 @@ radioisotope dating, accelerated decay, young-earth creation, Flood geology, geo
 
 # ABSTRACT {.unnumbered}
 
-We present a general framework for deriving a calibrated model for accelerated radiometric decay that can be used to estimate the equivalent young-earth ages of rocks and geologic horizons given a secular age. The idea is based on specifying a time-dependent decay rate $\lambda(t)$ as a piecewise function that defines how the rate of radiometric decay evolves through time, with parameters that can be specified or solved for given appropriate data. We divide history into three periods: the Creation week up to the Flood, the year-long Flood, and the post-Flood period. Accelerated decay may occur during the Creation week and during the Flood, with an exponential decay of $\lambda(t)$ to return to the background rate $\lambda_{bg}$ in each period. Each time period may have its own decay constant. By specifying pairs of matched dates (corresponding young-earth and secular ages), it is possible to calibrate parameters to define an age model that relates secular ages to young-earth ages. Using this approach, we can calculate young-earth ages for various geological processes given their secular age, and vice versa. In this paper, we derive the general model and provide examples of calibrated age relationships based on various hypothesized matched date pairs. The predictions from these example models can then be used to calculate various parameters of relevance to young-earth creation studies, for example, the rates of sediment flux and mountain building during the Flood, the timing of the end of the Flood with regards to the geologic period, and the point at which the accelerated decay rates return to the background rate. The framework we propose is very flexible and can be used to explore the implications of accelerated decay for various creation issues.
+We present a general mathematical framework for converting between secular and the equivalent young-earth ages of rocks and geologic horizons. 
+We specify a time-dependent decay rate $\lambda(t)$ as a piecewise function that defines how the rate of radiometric decay evolves through time, with parameters that can be calibrated given appropriate data. 
+We divide history into three periods: the Creation week up to the Flood, the year-long Flood, and the post-Flood period. 
+Accelerated decay may occur during the Creation week and during the Flood.
+We define the temporal change in $\lambda(t)$ as a set of step increases followed by an exponential decay that returns to the background rate $\lambda_{bg}$. 
+Each time period may have its own step, with peak acceleration and decay constant defined separately. 
+By specifying pairs of matched dates (corresponding young-earth and secular ages), it is possible to calibrate parameters to define an age model that relates secular ages to young-earth ages. 
+Using this approach, we can calculate young-earth ages for various geological processes given their secular age, and vice versa, based on the matched date pairs. 
+In this paper, we derive the general model and provide examples of calibrated age relationships based on various hypothesized matched date pairs. 
+The predictions from a specific model can be used to calculate various parameters of relevance to young-earth creation studies, for example, the rates of sediment flux and mountain building during the Flood or the time at which accelerated decay rates reach some threshold relative to the background rate. 
+The framework we propose is very flexible and can be used to explore the specific implications of accelerated decay for various creation issues.
 
 
 # I. INTRODUCTION
-Ever since the publication of the Radioisotopes and the Age of the Earth (RATE) project [@vardiman2000radioisotopes; @Vardimanetal03; @humphreys2004;@vardiman2005radioisotopes] showed evidence for accelerated decay during the Flood, there has been a strong interest in understanding the implications of accelerated radiometric decay for young-earth creation studies. 
+Ever since the publication of the Radioisotopes and the Age of the Earth (RATE) project [@humphreys2004; @vardiman2000radioisotopes; @Vardimanetal03; @vardiman2005radioisotopes] showed evidence for accelerated decay during the Flood, there has been a strong interest in understanding the implications of accelerated radiometric decay for young-earth creation studies. 
 RATE did not provide a mechanism for how this acceleration occurred, and also showed several problems with the hypothesis, but due to (1) the remarkable match between several predictions made by the RATE team and observations collected during the experiment, including helium diffusion rates, and (2) the ability of the hypothesis to reconcile large amounts of radiometric decay with a young age for the Earth, this idea has been widely considered a viable hypothesis by the creation community. 
-One issue that RATE chose not to pursue is whether or not a functional relationship between secular and true ages might exist, 
-although several studies since than have discussed this question [@chaffin19; @FroedeAkridge12].
+One issue that RATE chose not to pursue is whether or not a functional relationship between secular and true ages might exist.
+Although several studies since than have discussed this question [@chaffin19; @FroedeAkridge12], it remains an open question and has not been fully addressed in creationist research.
 In general, it appears that prior workers considered that without knowing the mechanism that caused acceleration to happen, the detailed time evolution of the accelerated rate is impossible to know, although the average can be estimated (simply the total amount of decay divided by the total amount of time estimated to have occurred in the geologic column). 
 
-In 2005, the RATE project [@vardiman2000radioisotopes; @Vardimanetal03; @humphreys2004; @vardiman2005radioisotopes] showed evidence for at least one episode of accelerated radioactive decay. 
+In 2005, the RATE project [@vardiman2005radioisotopes] showed evidence for at least one episode of accelerated radioactive decay. 
 Evidence for this came from several observations. 
-First, the team confirmed that large amounts of radioactive decay have in fact occurred, much more than would naturally occur in a few thousand years at today's rates. 
-Second, several lines of evidence pointed to rapid decay, including helium diffusion rates and amounts in zircons and the existence of polonium radiohalos in granite. 
+The team confirmed that large amounts of radioactive decay have in fact occurred, much more than would naturally occur in a few thousand years at today's rates. 
+Second, several lines of evidence pointed to rapid decay, including the amount and diffusion rates of helium in zircons and the existence of polonium radiohalos in granite. 
 As a result, the proposed solution by the RATE team was to suggest that decay rates had been greatly accelerated, potentially during the year-long Flood, which would explain all the observations. 
 This would also explain the general trend that radioisotope ages generally align with superpositional ages (i.e., rock in shallow layers are younger than rock in deeper layers). 
 
 Since then, much work has been done to explore various mechanisms for accelerated decay [@chaffin01; @oliverchaffin12; @chaffin17; @chaffin20; @chaffin21; @chaffin23; @stenberg26], and looking for further evidence of accelerated decay [@stenberg23].
-Various problems with the idea of accelerated decay, including the amount of heat generated by 500 million years of decay in a one-year time period, have been the subject of numerous studies [e.g.,@helmkamp2022a; @helmkamp2022b; @kinnaird07; @FroedeAkridge12]. 
-Very little work has been done to assess the implications of accelerated decay for geochronology from a Young-age perspective.
-Some studies have schematically suggested how geologic energy may have been released throughout Earth's history, which would have been driven at least in part by accelerated decay during the Flood and post-Flood period. 
-[@oard2013] and [@reed1996] showed the general expectations for the energy released during the Creation Week, pre-Flood, Flood, and post-Flood periods, but did not provide a quantitative framework for Young-age dating that could convert secular ages to true ages.
-@chaffin2023 pointed out that such a framework might be a step function, and suggested that a focus on the average rate of decay was more useful than trying to find a specific form of the way that radiometric decay rates might have evolved during the Flood.
+Various problems with the idea of accelerated decay, including the amount of heat generated by 500 million years of decay in a one-year time period, have been the subject of several studies [e.g.,@helmkamp2022a; @helmkamp2022b; @kinnaird07; @FroedeAkridge12]. 
+Very little work has been done to assess the implications of accelerated decay for geochronology from a young-age perspective.
+Some studies have qualitatively suggested how geologic energy may have been released throughout Earth's history, which would have been driven at least in part by accelerated decay during the Flood and post-Flood period. 
+@oard2013 and @reed1996 showed the general expectations for the energy released during the Creation Week, pre-Flood, Flood, and post-Flood periods, but did not provide a quantitative framework for young-age dating that could convert secular ages to true ages.
+@chaffin2023 pointed out that such a framework might be a step function, but implied that without a mechanism for accelerated decay, a focus on the average rate of decay was more useful than trying to find a specific form of the way that radiometric decay rates might have evolved during the Flood.
 
-In a recent ICC paper, @mogk2023 looked at disequilibrium relaxation of radioisotope decay in volcanic products. 
-In these systems, accelerated decay may not be the only process impacting the age of a magma system, since there are fluids dissolving and moving atoms around dynamically. 
+In a recent ICC paper, @mogk2023 looked at disequilibrium relaxation of radioisotope decay in volcanic systems. 
+In these systems, accelerated decay may not be the only process impacting the apparent radiometric age of a magma system, since there are fluids dissolving and moving atoms around dynamically. 
 In such a case, a pulse of accelerated decay would result in a change to the net equilibrium that would normally be maintained as parents produce daughter isotopes and both may be moved in and out of the system. 
-Altough not the main focus of his paper, @mogk2023 showed how a time-dependent decay function could be integrated to produce an age-relationship curve that relates radioisotope age to true age, with a focus on individual isotope systems. 
-He considered only a pulse of accelerated decay that occurred during the Flood year, without any post-Flood acceleration. 
+Although not the main focus of his paper, @mogk2023 showed how a time-dependent decay function could be integrated to produce an age-relationship curve that relates radioisotope age to true age, with a focus on individual isotope systems. 
+He considered only a pulse of accelerated decay that occurred during the Flood year, without any gradual relaxation back to background. 
 We will discuss the relationship between @mogk2023 and this study further in the Discussion. 
 
 - Follow-up conceptual and quantitative work [@williams1990; @reed1996; @oard2013]
 
-
 Several studies have explored accelerated decay specifically in the context of radiocarbon dating [@whitelaw1970; @whitelaw1975; @whitelaw1993; @brown1992; @brown2006].
 Whitelaw [@whitelaw1970; @whitelaw1975; @whitelaw1993] proposed a conversion from C-14 age to true age based on Carbon-14 dates of historical artifacts, assuming the Creation took place around 7000 years ago and the Flood about 5000 years ago. 
 On the basis of thousands of published radiocarbon dates, he gave tables and graphs showing true age versus published age. 
-Brown [@brown1992,@brown2006] updated this work for the post-Flood period, and discussed preFlood C-14 levels and their influence on the resulting dates.
+Brown [@brown1992; @brown2006] updated this work for the post-Flood period, and discussed preFlood C-14 levels and their influence on the resulting dates.
 This raises an interesting point, whether accelerated decay would have occurred proportionally for isotopes with different decay rates.
-The fact that different isotopic age-dating methods tend to agree generally but disagree in detail (***refs) suggests that the decay rate proportion may have been similar but not the same between different systems, but we do not invesetigate this question in this paper. 
+The fact that different isotopic age-dating methods tend to agree generally but disagree in detail (***refs) suggests that the decay rate proportion may have been similar but not the same between different systems, but we do not investigate this question in this paper. 
 
 As a summary of prior published work, creationists have mostly focused on explanations for how accelerated decay may have occurred and dealing with various problems with the idea of accelerated decay. 
 As far as we can tell, only @mogk2023 has actually dealt in depth with the problem of relating secular and true ages with a view to defining a mathematical relationship that could exploited for dating volcanic systems within a young-age paradigm. 
-No studies that we know of have fully explored the concept proposed by @mogk2023 to create a function that maps secular ages to true ages, and vice-versa, with flexibility to choose parameters as needed and comparing to actual data to assess predictive ability. 
-Such is our goal for this paper. 
+No studies that we know of have fully explored the concept of creating a function that maps secular ages to true ages, and vice-versa, with solvable parameters. 
+Our goal for this paper is to propose a mathematical framework for such a model, and to provide a user-friendly software package for implementing the framework. 
+This framework can be calibrated to a specific age conversion model based on known or assumed matched date pairs, which will then allow for generating predictions from the calibrated model and comparing those predictions to actual data. 
 
 ## B. OUR APPROACH AND OPERATING ASSUMPTIONS
 
-In this study we will approach the problem of defining a relationship between secular, old-Earth dates and young-age dates or true age. 
-To do this, we make several foundational assumptions that will allow for defining a suite of models that are extremely flexible and can be adapted to various additional assumptions and/or observations. 
+In this study we will address the problem of defining a quantitative relationship between secular, old-Earth dates and young-age dates or true age. 
+To do this, we make several assumptions that will allow for defining a suite of models that are extremely flexible and can be adapted to various additional assumptions and/or observations. 
 As the saying goes, all models are wrong, some are useful, and in order to come up with a method that may be useful to creation studies we have adopted the following series of assumptions.
 First, we assume that accelerated decay has occurred, and that applying correct techniques for age dating when applied to geologic materials does in fact indicate long ages of time have passed. 
-Second, we assume that the geologic column as conventionally understood is the correct understanding of the radioisotope ages of geologic materials
+Second, we assume that the geologic column as conventionally understood is the correct understanding of the "radioisotope ages" of geologic materials. 
+Note that "radiometric age" is not the same as "true age" in this context, and we will use the term "secular age" to refer to the radiometric age of a geologic material as determined by secular scientists.
 Third, we assume that the percentage change in the decay rate of all radioisotopes is the same, so that the ratio of decay rates for any isotope to the background decay rate is the same for all isotopes. 
+This means that we can calibrate based on secular age directly, rather than on indvidual isotope systems.
+Each radioisotope is only relevant for a fraction of the entire geologic column, so we assume that secular scientists have done their work correctly and the generally-accepted secular ages of geologic materials and events are their correct radiometic ages, regardless of the method(s) used to obtain them. 
 Finally, we do not attempt to determine the mechanism(s) responsible for causing accelerated decay to occur, nor do we attempt to solve any of the related problems such as heat dissipation during the Flood. 
 The implication of all these assumptions is that we do not directly model the decay of any particular isotope, but instead we model the geologic time scale directly.
 This makes application of the framework much simpler than trying to model individual isotopes, with all the inherent uncertainties and caveats that belong to each. 
-Each radioisotope is only relevant for a fraction of the entire geologic column, so we assume that secular scientists have done their work correctly and the generally-accepted secular ages of geologic materials and events are their correct radiometic ages, regardless of the method(s) used to obtain them. 
-Those are both important questions and have been addressed often in the creation literature. 
 We instead merely assume that accelerated decay _has_ occurred and propose to develop a framework for predicting true ages from secular ages, and vice-versa, without requiring an explanation of _how_ accelerated decay occurred. 
 
 Based on these assumptions, in this study we develop a quantitative age model to match secular and young-earth ages, allowing for calibration as needed, in order to practically apply the implications of accelerated decay to geochronology and other creation studies.
 Such a study is by nature under-determined because it requires knowing a set of true ages precisely within a Young-age framework, which is very difficult for dates prior to the Fall of Jerusalem. 
-As a result, rather than specify a specific set of dates, our approach is to provide a general framework model with parameters that can be calibrated based on assumptions about matched date pairs.
-Such date pairs could (and must) include dates that are not known but can be estimated, such as the date of the beginning and end of the Flood and the end of the Ice Age. 
+As a result, rather than specify a specific set of dates, our approach is to provide a general framework with parameters that can be calibrated based on assumptions about matched date pairs.
+Such date pairs could (and must) include dates that are not known precisely but can be estimated, such as the date of the beginning and end of the Flood and the end of the Ice Age within a young-age timeline. 
 This allows flexibility for testing different hypotheses about the timing of the Flood and other events in the geologic record.
-The framework we propose is based on a specific set of assumptions about the timing and characteristics of accelerated decay, and coupled with a set of matched date pairs we can develop a full model for calibrating secular ages to true ages. 
+The framework we propose is based on the assumptions mentioned above about the timing and characteristics of accelerated decay, and coupled with a set of matched date pairs we can develop a full model for calibrating secular ages to true ages. 
 We show several examples that make use of different sets of matched date pairs to show how the framework can be applied.
 Finally, we present a software package that can be applied by anyone interested in running the model with their own assumptions and matched date pairs.
 
 A summary of the structure of the paper is as follows.
-In Section II we review previous work on accelerated decay and its implications for young-earth creation studies.
-In Section III we present the general model and its derivation, as well as the calibration approach.
-In Section IV we present the software implementation of the model, including the algorithm and code availability.
+In Section II we present the general model and its derivation, as well as the calibration approach.
+In Section III we present the software implementation of the model, including the algorithm and code availability.
 In Section V we present several examples of the model applied to various assumptions about the timing of the Flood and other events in the geologic record.
 In Section VI we present the results of the model for each example, and in Section VII we discuss the implications of the results and how to choose assumptions and matched date pairs.
 Finally, in Section VIII we conclude with a summary of the contributions of this work and areas for future research.
@@ -186,6 +196,7 @@ The form we specify (exponential) is also easy to integrate and differentiate, m
 Our model for the time-dependent decay rate, $\lambda(t)$, breaks history up into three periods of time: the Creation week, the Flood year, and the post-Flood period. 
 Accelerated decay may occur instantaneously at the start of the Creation week and the Flood and then immediately begin to decline, or there may be an extended time period over which the decay rate returns to the background, depending on the decay constant, which can be specified separately for each accelerated period.
 $\lambda(t)$ during each these periods is parameterized by a potential spike in the decay rate, followed by a period of exponential decay back to the background decay rate, $\lambda_{bg}$, which is assumed to be the decay rate measured today.
+To make things simpler, we normalize $\lambda(t)$ by $\lambda_{bg}$, so that $\lambda_{bg} = 1$ and all other decay rates are expressed as a ratio to the background decay rate. This works because of our assumption that all isotopes are affected percentage-wise the same, so that the ratio of decay rates for any isotope to the background decay rate is the same for all isotopes.
 Furthermore, as noted in the Introduction we do not try to distinguish between different isotope systems and we model "age" directly instead of trying to identify product ratios of specific systems. 
 This essentially means that we assume that secular scientists have done their jobs correctly of assigning an age to a rock or system and convert from the "accepted age" to true age directly, rather than "radiometric age". 
 We discuss in the Discussion section the validity of these assumptions. 
@@ -204,9 +215,12 @@ $$
 $$ {#eq-general-model}
 
 where $t$ is measured as time in years after Day 1 of creation, $t = 0$.
+Throughout this paper a symbol written $t$ counts years after Creation (a *date*) and a symbol written $\tau$ or $A$ counts years before present (an *age*); the two run in opposite directions and are related by $t = A_E - \tau$, where $A_E$ is the age of the Earth, which is numerically also the date of the present. @eq-general-model can be re-written using this to put everything in terms of years before present if desired.
 Each of the three time periods is written in the same form — an excess over the background rate that decays exponentially, plus the background rate itself — so that $\lambda(t)$ approaches $\lambda_{bg}$ from above in every period and can never fall below it, however fast or however long it decays.
 @tbl-notation summarizes the notation used throughout the paper.
-We further assume a time period for the Flood of one year, $t_{F2} = t_{F} + 1$.
+We further assume a time period for the Flood of one year, $t_{F2} = t_{F} + 1$, and that $\lambda_{F2}$ equals $\lambda_F$ when $k_F = 0$ and is smaller otherwise. 
+Because we assume continuity of the decay rate, $\lambda_{F2}$ is not a free parameter, it is fixed by the rate at the end of the Flood.
+
 
 We can plot the general mathematical model represented in @eq-general-model:
 
@@ -227,19 +241,6 @@ print(f"lambda at the Flood's end: {schematic.lambda_F2:,.0f} x background")
 ```
 
 @fig-general-model shows schematically how @eq-general-model would look for a particular set of choices for the parameters.
-
-List of model parameters and their definitions:
-
-- $\lambda_{bg}$: the background decay rate, what is measured today. To make things simpler, we normalize $\lambda(t)$ by $\lambda_{bg}$, so that $\lambda_{bg} = 1$ and all other decay rates are expressed as a ratio to the background decay rate. This works because of our assumption that all isotopes are affected percentage-wise the same, so that the ratio of decay rates for any isotope to the background decay rate is the same for all isotopes.
-- $t_c$: Day 7 of Creation Week. Throughout this paper a symbol written $t$ counts years after Creation (a *date*) and a symbol written $\tau$ or $A$ counts years before present (an *age*); the two run in opposite directions and are related by $t = A_E - \tau$, where $A_E$ is the age of the Earth, which is numerically also the date of the present. @eq-general-model can be re-written using this to put everything in terms of years before present if desired.
-- $t_{F}$: the start time of accelerated decay during the Flood.
-- $t_{F2}$: the end time of accelerated decay during the Flood, equal to $t_{F} + 1$.
-- $\lambda_c$: the decay rate ($\lambda(t)$) _during_ the creation week, which equal to or greater than the background.
-- $\lambda_F$: the decay rate ($\lambda(t)$) at the start of the Flood, which is equal to or greater than the background.
-- $\lambda_{F2}$: the decay rate ($\lambda(t)$) at the end of the Flood. It equals $\lambda_F$ when $k_F = 0$ and is smaller otherwise. Because we assume continuity of the decay rate, $\lambda_{F2}$ is not a free parameter, it is fixed by the rate at the end of the Flood.
-- $k_c$: the exponential decay constant of $\lambda(t)$ following the Creation week and prior to the Flood, during the post-creation period.
-- $k_F$: the exponential decay constant of $\lambda(t)$ during the year-long Flood.
-- $k_{PF}$: the exponential decay constant of $\lambda(t)$ following the Flood, during the post-Flood period.
 
 
 ### c. Simplifications
@@ -408,8 +409,6 @@ The solved $k_F$ is large — the decay rate falls by more than four orders of m
 @fig-age-curve shows the forward age curve under the calibrated flood-only model.
 
 ### D. Least-squares calibration when there are more matched date pairs than free parameters
-- Least squares as a "best fit" approach to calibration
-- Overdetermined systems
 
 As noted in Section ***, for the particular setup of @eq-general-model we are using with three unknowns, we need exactly three constraints to solve for the parameters.
 However, if we have more than three matched date pairs, we can use a least-squares approach to find the best fit parameters that minimize the residuals between the predicted and observed ages.
@@ -422,7 +421,7 @@ In that case, the constraints might look like:
 - (115 ka, 2060 B.C.): Start of the Ice Age
 - (12 ka, 560 B.C.): End of the Ice Age
 
-*** continue discussion --> have not implemented LS in CARD yet. 
+The CARD software solves such over-determined problems by weighted least squares, described in Section IV.B.d, and reports how far each pair departs from the best-fitting model.
 
 ### E. Uncertainty quantification
 
@@ -512,7 +511,33 @@ A two-pair solution for $\lambda_F$ and $k_{PF}$, with $k_F$ fixed, is also prov
 Note that with three independent constraints and three unknowns, the solution is both unique and exact; however, the solution is dependent on the reliablity of the constraints, in particular the young-age ages that are assumed to be known.
 Uncertainty in the young-age ages can be handled via a Monte Carlo approach, which is discussed in the next section.
 
-### d. Bayesian Calibration
+### d. Least-Squares Calibration
+
+When there are more matched date pairs than free parameters, no parameter set will in general honor every pair, and the calibration instead seeks the parameters that miss them least.
+For $N$ pairs $(\tau_i, T_i)$ with uncertainties $\sigma_i$, the package minimizes
+
+$$
+\chi^2(\boldsymbol{\theta}) = \sum_{i=1}^{N} \left( \frac{T(\tau_i; \boldsymbol{\theta}) - T_i}{\sigma_i} \right)^2 ,
+$$ {#eq-chi2}
+
+which is the misfit term of @eq-logpost.
+The minimum is therefore the maximum-likelihood solution, which is also the peak of the posterior under flat priors, and it is used to initialize the MCMC walkers.
+If no uncertainties are given, each pair is weighted by its own secular age ($\sigma_i = T_i$), so that the fit minimizes relative misfit across ages ranging from thousands to hundreds of millions of years.
+The free parameters are searched in the same space used for sampling ($\log_{10}$ for $\lambda_F$ and $k_{PF}$, linear for $k_F$) within their physical bounds, and at least as many pairs as free parameters are required.
+
+Because $\chi^2$ is not convex, a single local search can converge to a poor local minimum, the same one that traps MCMC walkers (Section IV.B.e).
+The search is therefore a screened multi-start.
+First, $\chi^2$ is evaluated at 1024 quasi-random points spread evenly over the parameter space using a Halton sequence [@halton1960].
+Then, local searches using the bounded Levenberg–Marquardt method [@levenberg1944; @marquardt1963] are started from the twelve best of those points, twelve uniformly random points, and the default parameter values.
+The best of the resulting minima is kept.
+Because each forward age is computed in closed form, a complete fit takes about a tenth of a second.
+
+Parameter uncertainties are estimated from the curvature of $\chi^2$ at the minimum, using the covariance $(\mathbf{J}^\mathsf{T}\mathbf{J})^{-1}$, where $\mathbf{J}$ is the Jacobian of the normalized residuals.
+If no uncertainties were given, this covariance is scaled by the reduced chi-square $\chi^2/(N-p)$, where $p$ is the number of free parameters.
+The software reports $\chi^2$, its $N-p$ degrees of freedom, and each pair's normalized residual, which shows which constraints are in tension with the model.
+As a check, when $N = p$ the least-squares solution reproduces the exact solution of Section IV.B.c to within about $10^{-15}$.
+
+### e. Bayesian Calibration
 
 To propagate uncertainty in the assigned secular ages, or to use more constraints than unknowns, the package samples the posterior distribution of the free parameters with the affine-invariant ensemble sampler [@goodman2010] implemented in *emcee* [@foremanmackey2013]. 
 With independent Gaussian priors and Gaussian errors on the secular ages, the log-posterior is, to within a constant,
@@ -791,9 +816,18 @@ plt.show()
 | $\mathbf{x}$ | Unknown parameters | $n \times 1$ |
 | $\mathbf{d}$ | Observations | $m \times 1$ |
 | $\mathbf{G}$ | Forward operator | $m \times n$ |
+| $\lambda_{bg}$ | Background decay rate | Standard decay rate units |
+| $t_c$ | Day 7 of Creation Week | years |
+| $t_{F}$ | Start time of accelerated decay during the Flood | years |
+| $t_{F2}$ | End time of accelerated decay during the Flood | years |
+| $\lambda_c$ | Decay rate during the creation week | Unitless after normalizing by $\lambda_{bg}$ |
+| $\lambda_F$ | Decay rate at the start of the Flood | Unitless after normalizing by $\lambda_{bg}$ |
+| $\lambda_{F2}$ | Decay rate at the end of the Flood | Unitless after normalizing by $\lambda_{bg}$ |
+| $k_c$ | Exponential decay constant of $\lambda(t)$ following the Creation week | years$^{-1}$ |
+| $k_F$ | Exponential decay constant of $\lambda(t)$ during the year-long Flood | years$^{-1}$ |
+| $k_{PF}$ | Exponential decay constant of $\lambda(t)$ following the Flood | years$^{-1}$ |
 
 : {{< meta tbl-cap-notation >}} {#tbl-notation}
-
 
 
 | Module | Purpose | Principal public names |
