@@ -25,7 +25,15 @@ chronology:
 # Three pairs, three unknown rates.  The Flood is a year long, and its two ends
 # are two separate anchors: that is what determines the in-Flood relaxation k_F,
 # which two pairs cannot reach.  `card calibrate` reads them by AGE, oldest
-# first, and checks each one sits where the chronology puts it.
+# first: the first two must sit at the Flood's onset and end, and the third may
+# be any AGE after the Flood (the end of the Ice Age here).
+#
+# The list may be any length.  Add more pairs and `card calibrate` fits them by
+# weighted least squares instead of solving exactly; `card fit` samples however
+# many there are.  Rows may also be compact lists,
+#     - [4300, 41.5e6, 1.0e6, a century after the Flood]
+# or the whole list may live in a CSV table beside this file:
+#     constraints: pairs.csv
 constraints:
   # Rocks formed at the Flood's onset appear ~540 Myr old (Precambrian-Cambrian).
   - young_age: flood_start_age        # 4400 YBP under the chronology above

@@ -1,0 +1,43 @@
+# The shipped three-pair run (src/card/data/flood_only.yaml) plus a fourth
+# matched pair for the start of the Ice Age, read from a table beside this file.
+#
+#     card calibrate examples/ice_age_pairs.yaml   # least-squares fit, < 1 s
+#     card fit examples/ice_age_pairs.yaml         # the full posterior
+#
+# Four pairs, three unknowns: `card calibrate` fits them by weighted least
+# squares and reports chi^2 and each pair's misfit in sigma, and the MCMC run
+# starts its walkers at that fit.  See ice_age_pairs.csv for the pairs.
+
+chronology:
+  age_of_earth: 6056
+  flood_start_date: 1656
+  flood_end_date: 1657
+  ice_age_end_date: 3500
+
+# Relative to this file.  Every row needs an uncertainty in a run config.
+constraints: ice_age_pairs.csv
+
+# Flood-only limit; lambda_F, k_F and k_PF are fitted.  Linear units.
+fixed:
+  lambda_c: 1.0
+  k_c: 0.0
+  t_c: 1.0
+  t_F: flood_start_date
+  t_F2: flood_end_date
+
+# lambda_F and k_PF are sampled in log10, k_F linearly.
+priors:
+  lambda_F: {mean: 9.7, sigma: 1.0}
+  k_F: {mean: 9.6, sigma: 5.0}
+  k_PF: {mean: -2.3, sigma: 1.0}
+
+sampler:
+  n_walkers: 32
+  n_steps: 20000
+  burn_in: 5000
+  seed: 20261225
+  initial_guess: calibrate
+
+output:
+  directory: mcmc_output_ice_age
+  figures: true

@@ -89,6 +89,55 @@ def test_calibration_loads_nothing_heavy():
     assert loaded == ""
 
 
+def test_importing_least_squares_stays_light():
+    """`card.config` reaches `LeastSquaresResult` for an isinstance check, and a
+    GUI imports the module, so importing it must not drag anything heavy in."""
+    loaded = run_snippet("""
+        import sys
+        import card.least_squares
+        card.LeastSquaresResult, card.flood_only_fixed_params()
+        heavy = [name for name in ('numpy', 'scipy', 'matplotlib', 'emcee')
+                 if name in sys.modules]
+        print(','.join(heavy))
+    """)
+    assert loaded == ""
+
+
+def test_a_least_squares_fit_needs_only_the_stdlib():
+    """
+    The least-squares fit runs with numpy and scipy unimportable.
+
+    This is what lets the Pyodide web build -- which ships neither -- fit a
+    table of pairs, so it is checked the strict way: the imports are blocked,
+    a config with more pairs than unknowns goes through `RunConfig.calibrate`,
+    and the fit has to come back with error bars.
+    """
+    out = run_snippet("""
+        import sys
+
+        class Blocked:
+            def find_spec(self, name, path=None, target=None):
+                if name.split('.')[0] in ('numpy', 'scipy'):
+                    raise ImportError(f'{name} is blocked by this test')
+                return None
+
+        sys.meta_path.insert(0, Blocked())
+
+        from card.config import RunConfig
+        config = RunConfig.from_dict({'constraints': [
+            ['flood_start_age', 5.4e8, 1e7], ['flood_end_age', 6.6e7, 1e5],
+            [4300, 4.15e7, 1e6], ['ice_age_end_age', 11500.0, 30.0]],
+            'fixed': {'lambda_c': 1.0, 'k_c': 0.0, 't_c': 1.0,
+                      't_F': 'flood_start_date', 't_F2': 'flood_end_date'}})
+        assert config.calibration_method() == 'least-squares'
+        fit = config.calibrate()
+        assert fit.success and fit.n_pairs == 4, fit.message
+        assert all(e > 0 for e in fit.std_errors.values()), fit.std_errors
+        print(f'{fit.reduced_chi_squared < 5}')
+    """)
+    assert out == "True"
+
+
 def test_a_full_forward_and_inverse_solve_needs_only_the_stdlib():
     """
     End to end, in an interpreter that cannot import numpy or scipy at all.

@@ -112,6 +112,7 @@ nav:
       - card.constants: api/constants.md
       - card.parameters: api/parameters.md
       - card.calibrate: api/calibrate.md
+      - card.least_squares: api/least_squares.md
       - card.series: api/series.md
       - card.inference: api/inference.md
       - card.plotting: api/plotting.md

@@ -9,7 +9,7 @@ config rather than an edit to a script.
 ```bash
 card init myrun.yaml         # write a documented starter config
 card fit myrun.yaml          # run the MCMC, write chain + figures + summary
-card calibrate myrun.yaml    # solve the same constraints exactly
+card calibrate myrun.yaml    # solve the same constraints exactly (or fit them)
 card series myrun.yaml       # write the calibrated time series as CSV
 card schema                  # print the parameter spec as JSON Schema
 card --version
@@ -89,24 +89,77 @@ against.
 
 ### `constraints`
 
-A list of matched date pairs. `young_age` is an **AGE** — years before present;
-`uncertainty` is the standard deviation on `secular_age`, in years; `label` is
-optional and appears in printed output. At least one is required.
+A list of matched date pairs, of any length. `young_age` is an **AGE** — years
+before present; `uncertainty` is the standard deviation on `secular_age`, in
+years; `label` is optional and appears in printed output. At least one is
+required.
 
-`card fit` samples however many you give it. `card calibrate` solves them
-exactly, so it needs the count to match the number of unknown rates:
+Each row may be a mapping, as above, or a compact list in the order
+`[young_age, secular_age, uncertainty, label]` (label optional):
 
-| Pairs | Solves for | Via |
-| --- | --- | --- |
-| 2 | `lambda_F`, `k_PF` (at whatever `k_F` is pinned to) | [`solve_flood_only`](api/calibrate.md) |
-| 3 | `lambda_F`, `k_F`, `k_PF` | [`solve_flood_rate`](api/calibrate.md) |
+```yaml
+constraints:
+  - [flood_start_age, 540.0e6, 1.0e7, Precambrian-Cambrian boundary]
+  - [flood_end_age,    66.0e6, 1.0e5, Cretaceous-Paleogene boundary]
+  - [4300,             41.5e6, 1.0e6, a century after the Flood]
+  - [ice_age_end_age,  11500,  30,    end of the Ice Age]
+```
 
-The three-pair solve reads its pairs by AGE, oldest first — the Flood's onset,
-the Flood's end, then a later event — and takes those AGEs from the chronology.
-A pair aimed somewhere else is refused rather than quietly resolved to the
-chronology's value, so write `young_age: flood_end_age` and let it follow. Three
-pairs also cannot come with a pinned `k_F`: it is what the third pair
-determines.
+A long list is easier to keep as a table. Give `constraints` the path of a CSV
+file instead, resolved relative to the config file:
+
+```yaml
+constraints: pairs.csv
+```
+
+with a header row naming the columns, in any order:
+
+```text
+young_age,secular_age,uncertainty,label
+flood_start_age,540e6,1e7,Precambrian-Cambrian boundary
+flood_end_age,66e6,1e5,Cretaceous-Paleogene boundary
+4300,41.5e6,1e6,a century after the Flood
+3500,8.5e5,2e4,
+ice_age_end_age,11500,30,end of the Ice Age
+```
+
+Cells may use chronology names, as anywhere else in a config; blank lines and
+`#` comments are skipped, and a `.tsv` file is read tab-separated. Python
+reads the same tables with [`load_pairs_table`](api/config.md).
+
+The repository has a worked example in `examples/`: `ice_age_pairs.csv` adds
+the start of the Ice Age (3700 YBP, matched to the base of the Pleistocene at
+2.58 Myr) to the shipped three pairs, and `ice_age_pairs.yaml` is a run config
+that reads it. The three-pair solution misses the new pair by 1.6 sigma, so
+`card calibrate examples/ice_age_pairs.yaml` fits all four by least squares.
+
+`card fit` samples however many pairs you give it. `card calibrate` picks a
+deterministic method from the pairs:
+
+| Pairs | Method | Determines | Via |
+| --- | --- | --- | --- |
+| 2 | exact solve | `lambda_F`, `k_PF` (at whatever `k_F` is pinned to) | [`solve_flood_only`](api/calibrate.md) |
+| 3, at the Flood's onset, its end, and any later AGE | exact solve | `lambda_F`, `k_F`, `k_PF` | [`solve_flood_rate`](api/calibrate.md) |
+| any other set | weighted least squares | every parameter `fixed` leaves free | [`fit_least_squares`](api/least_squares.md) |
+
+The three-pair solve reads its pairs by AGE, oldest first. The first two must
+sit at the Flood's onset and end, which it takes from the chronology, so write
+`young_age: flood_start_age` and `flood_end_age` and let them follow it. The
+third is generic: the end of the Ice Age in the shipped config, but any AGE
+after the Flood's end will do. Three pairs also cannot come with a pinned `k_F`
+in an exact solve, because `k_F` is what the third pair determines.
+
+Anything else — four pairs or forty, a third pair inside the Flood year, three
+pairs with `k_F` pinned — is fitted by weighted least squares: the parameters
+that minimize \(\chi^2 = \sum_i ((\text{predicted}_i - \text{secular}_i) /
+\sigma_i)^2\). That is the peak of the same likelihood `card fit` samples, so
+the two agree, and with exactly as many pairs as free parameters it lands on
+the exact solution. `card calibrate` then reports each parameter with a
+standard error (in log10 for the log-scale rates), \(\chi^2\) and its degrees
+of freedom, how many of its starting points reached the minimum, and each
+pair's misfit in sigma. A least-squares fit needs at least as many pairs as
+free parameters; with fewer, pin more of them or use `card fit`, whose priors
+keep the problem well posed.
 
 ### `fixed`
 
@@ -127,9 +180,10 @@ log-scale parameters (`lambda_c`, `lambda_F`, `k_c`, `k_PF`), linear for
 
 `initial_guess` is where the walkers start, in sampling space. It is either a
 mapping of free-parameter names to values, or the string `calibrate`, which runs
-the exact solve above — two pairs or three — and starts there. It is the same
-code path as `card calibrate`, so the two cannot answer different problems from
-one file.
+the calibration above — the exact solve for two or three pairs, the
+least-squares fit for any other set — and starts there. It is the same code
+path as `card calibrate`, so the two cannot answer different problems from one
+file.
 
 !!! danger "Use it"
 
@@ -265,8 +319,10 @@ print(config.constraints[0].young_age, config.fixed_params["t_F"])
 ```
 
 `RunConfig.from_file` loads YAML or JSON; `build_fitter()` returns the
-configured [`MCMCFitter`](api/inference.md); `solve_exactly()` runs the
-deterministic solve and hands back the `CalibrationResult`, and
+configured [`MCMCFitter`](api/inference.md); `calibrate()` runs the
+deterministic calibration — exact where `solve_exactly()` applies, least
+squares otherwise, as `calibration_method()` reports — and hands back a
+`CalibrationResult` (a `LeastSquaresResult` for a fit), and
 `calibrated_start()` reduces it to the linear starting values the sampler wants.
 
 ## Embedding CARD in an application
