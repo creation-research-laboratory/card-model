@@ -11,8 +11,13 @@ equation, so:
     dates are honored exactly;
   * three pairs determine the *in-Flood* relaxation as well —
     `solve_flood_rate` solves the 3x3 system in lambda_F, k_F and k_PF, so a
-    pre-Flood contact, a post-Flood contact and a later event are all honored
-    at once.
+    pre-Flood contact, a post-Flood contact and a third, later pair (the end
+    of the Ice Age by default, but any post-Flood AGE) are all honored at
+    once.
+
+More pairs than unknowns — or pairs anywhere the exact solves cannot reach —
+make the problem a fit rather than a solve: see `card.least_squares`, which
+minimizes the weighted squared misfit over a list of pairs of any length.
 
 The Flood's length is not among the unknowns anywhere here: it is one year,
 taken from the chronology (`Chronology.flood_duration`).  The earlier
@@ -307,8 +312,6 @@ def solve_flood_only(
     )
 
 
-
-
 def _in_flood_integral(lambda_F2: float, k_F: float, duration: float) -> float:
     """
     Apparent years accumulated across the Flood, given its *end* rate.
@@ -331,13 +334,56 @@ def _in_flood_integral(lambda_F2: float, k_F: float, duration: float) -> float:
     return (lambda_F2 - 1.0) * math.expm1(k_F * duration) / k_F + duration
 
 
+def _resolve_third_pair(
+    third_secular_age: Optional[float],
+    third_age: Optional[float],
+    ice_age_secular_age: Optional[float],
+    chronology: Chronology,
+) -> Tuple[float, float]:
+    """
+    Reconcile `solve_flood_rate`'s generic third pair with its Ice Age alias.
+
+    Returns ``(third_secular_age, third_age)`` as floats.
+    """
+    if ice_age_secular_age is not None:
+        if third_secular_age is not None:
+            raise ValueError(
+                "pass third_secular_age or its alias ice_age_secular_age, not "
+                "both."
+            )
+        if (third_age is not None
+                and float(third_age) != chronology.ice_age_end_age):
+            raise ValueError(
+                f"ice_age_secular_age names the end of the Ice Age "
+                f"({chronology.ice_age_end_age:g} YBP under this chronology), "
+                f"but third_age is {third_age!r}.  Pass the value as "
+                "third_secular_age instead."
+            )
+        third_secular_age = ice_age_secular_age
+    if third_secular_age is None:
+        raise ValueError(
+            "solve_flood_rate needs a third matched pair: pass "
+            "third_secular_age (and third_age, if it is not the end of the "
+            "Ice Age)."
+        )
+    age = chronology.ice_age_end_age if third_age is None else third_age
+    for name, value in (("third_secular_age", third_secular_age),
+                        ("third_age", age)):
+        if not math.isfinite(float(value)):
+            raise ValueError(f"{name} must be finite, got {value!r}")
+    return float(third_secular_age), float(age)
+
+
 def solve_flood_rate(
     pre_flood_secular_age: float,
     post_flood_secular_age: float,
-    ice_age_secular_age: float,
+    third_secular_age: Optional[float] = None,
     chronology: Chronology = DEFAULT_CHRONOLOGY,
     k_PF_bracket: Tuple[float, float] = (1e-6, 1.0),
     k_F_max: float = 100.0,
+    *,
+    third_age: Optional[float] = None,
+    ice_age_secular_age: Optional[float] = None,
 ) -> CalibrationResult:
     """
     Solve lambda_F, k_F and k_PF from three matched pairs.
@@ -350,10 +396,13 @@ def solve_flood_rate(
 
       1. the pre-Flood contact, at the onset;
       2. the post-Flood contact, at the end;
-      3. a later event (the end of the Ice Age), well into the relaxation.
+      3. a *third pair*: any later event, at `third_age`.  It defaults to the
+         end of the Ice Age, but any AGE after the Flood's end will do — an
+         archaeological horizon, a dated eruption, a historical layer.
 
     **The system decouples, so no outer iteration is needed.**  Pairs 2 and 3
-    both sit at or after ``t_F2``, where only ``lambda_F2`` and ``k_PF`` enter,
+    both sit at or after ``t_F2`` (which is why the third pair must post-date
+    the Flood), where only ``lambda_F2`` and ``k_PF`` enter,
     so `solve_flood_only` pins those two exactly — called with
     ``flood_duration=0.0``, because from the Flood's end onward there is no
     Flood left to integrate.  Pair 1 then differs from pair 2 by the in-Flood
@@ -369,28 +418,41 @@ def solve_flood_rate(
             appear (e.g. the Precambrian-Cambrian boundary).
         post_flood_secular_age: Secular age rock at the Flood's end should
             appear (e.g. the K/Pg boundary).
-        ice_age_secular_age: Secular age rock at the end of the Ice Age should
+        third_secular_age: Secular age rock formed at `third_age` should
             appear.
-        chronology: Supplies the Flood's onset and end DATEs and the Ice Age's.
-            The Flood's length is an input here, never an unknown.
+        chronology: Supplies the Flood's onset and end DATEs, and the default
+            `third_age`.  The Flood's length is an input here, never an
+            unknown.
         k_PF_bracket: Search interval handed to the inner two-pair solve.
         k_F_max: Largest in-Flood relaxation constant to search.  The default
             is far beyond any physically interesting value; a root above it
             means the three pairs demand an implausibly violent Flood.
+        third_age: AGE (years before present) of the third pair.  Must be
+            strictly more recent than the Flood's end and not negative.
+            Defaults to the chronology's `ice_age_end_age`.  A third pair
+            *inside* the Flood year, or more than three pairs, is a job for
+            `card.least_squares.fit_least_squares`.
+        ice_age_secular_age: Alias of `third_secular_age`, kept because with
+            `third_age` left at its default the third pair *is* the end of the
+            Ice Age, and existing callers name it so.  Pass one or the other;
+            combining it with a `third_age` elsewhere is refused, since the
+            name would then be wrong.
 
     Returns:
         CalibrationResult with `k_F` solved and `lambda_F2` available on the
-        model, and three residuals in the order (pre-Flood, post-Flood, Ice
-        Age).
+        model, and three residuals in the order (pre-Flood, post-Flood, third
+        pair).
 
     Raises:
         ValueError: If the inputs are out of range, if the chronology gives the
-            Flood no length, or if the pairs cannot be honored by any k_F in
-            [0, k_F_max].
+            Flood no length, if the third pair does not post-date the Flood, or
+            if the pairs cannot be honored by any k_F in [0, k_F_max].
     """
+    third_secular_age, third_age = _resolve_third_pair(
+        third_secular_age, third_age, ice_age_secular_age, chronology)
     for name, value in (("pre_flood_secular_age", pre_flood_secular_age),
                         ("post_flood_secular_age", post_flood_secular_age),
-                        ("ice_age_secular_age", ice_age_secular_age)):
+                        ("third_secular_age", third_secular_age)):
         if value <= 0:
             raise ValueError(f"{name} must be positive, got {value!r}")
     if post_flood_secular_age >= pre_flood_secular_age:
@@ -413,7 +475,21 @@ def solve_flood_rate(
 
     present = chronology.present_date
     flood_end_age = chronology.flood_end_age
-    ice_age = chronology.ice_age_end_age
+    if not 0.0 <= third_age < flood_end_age:
+        raise ValueError(
+            f"third_age ({third_age!r}) must lie in [0, {flood_end_age:g}): an "
+            "AGE more recent than the Flood's end, which this chronology puts "
+            f"at {flood_end_age:g} YBP.  The exact three-pair solve relies on "
+            "the second and third pairs both post-dating the Flood; for a "
+            "third pair inside the Flood year use "
+            "card.least_squares.fit_least_squares."
+        )
+    if third_secular_age >= post_flood_secular_age:
+        raise ValueError(
+            f"third_secular_age ({third_secular_age!r}) must be younger than "
+            f"post_flood_secular_age ({post_flood_secular_age!r}); the third "
+            "pair post-dates the Flood's end, so it must appear younger."
+        )
 
     # Pairs 2 and 3 alone pin the post-Flood relaxation: both sit at or after
     # t_F2, so the Flood behind them contributes nothing to either integral.
@@ -421,8 +497,8 @@ def solve_flood_rate(
     tail = solve_flood_only(
         flood_age=flood_end_age,
         flood_secular_age=post_flood_secular_age,
-        second_age=ice_age,
-        second_secular_age=ice_age_secular_age,
+        second_age=third_age,
+        second_secular_age=third_secular_age,
         chronology=chronology,
         k_PF_bracket=k_PF_bracket,
         flood_duration=0.0,
@@ -473,7 +549,7 @@ def solve_flood_rate(
             / pre_flood_secular_age - 1.0,
             model.forward_age(flood_end_age, present)
             / post_flood_secular_age - 1.0,
-            model.forward_age(ice_age, present) / ice_age_secular_age - 1.0,
+            model.forward_age(third_age, present) / third_secular_age - 1.0,
         ),
         k_F=k_F,
         flood_duration=duration,
