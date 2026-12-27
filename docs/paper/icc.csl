@@ -6,8 +6,11 @@
        groups alphabetical and separated by semicolons; reference list
        alphabetical with no indentation, "Surname, I.I., and I.I. Surname. Year.
        Title.", book and journal titles in italics, article titles in sentence
-       case.  Titles come out as stored, so keep the capitalization in the .bib
-       file the way the manual wants it. -->
+       case.  Pandoc sentence-cases titles read from BibTeX, so book, thesis and
+       proceedings titles are put back into title case here (text-case="title");
+       protect proper nouns in article titles with braces in the .bib file.
+       Edited books list "(editors)" after the editors' names, and a DOI
+       follows the pages after a period, as in the manual's examples. -->
   <info>
     <title>International Conference on Creationism (ICC)</title>
     <id>http://www.zotero.org/styles/icc-creationism-local</id>
@@ -30,7 +33,10 @@
       <name and="text" name-as-sort-order="first" sort-separator=", " delimiter=", " delimiter-precedes-last="always" initialize-with="." initialize="true"/>
       <et-al/>
       <substitute>
-        <names variable="editor"/>
+        <names variable="editor">
+          <name and="text" name-as-sort-order="first" sort-separator=", " delimiter=", " delimiter-precedes-last="always" initialize-with="." initialize="true"/>
+          <label form="short" prefix=" "/>
+        </names>
         <text variable="title"/>
       </substitute>
     </names>
@@ -106,8 +112,9 @@
                 <text variable="issue" prefix=", no. "/>
                 <text variable="page" prefix=":"/>
               </group>
-              <text variable="DOI" prefix="DOI: "/>
             </group>
+            <text variable="DOI" prefix="DOI: "/>
+            <text variable="note" prefix="[" suffix="]"/>
           </if>
           <else-if type="chapter paper-conference" match="any">
             <!-- Chapter title. In E. Editor (editors), Book Title, pp. x-y. Place: Publisher. -->
@@ -117,17 +124,18 @@
                 <text value="In"/>
                 <text macro="editors"/>
               </group>
-              <text variable="container-title" font-style="italic"/>
+              <text variable="container-title" font-style="italic" text-case="title"/>
               <text variable="page" prefix="pp. "/>
             </group>
             <group delimiter=": ">
               <text variable="publisher-place"/>
               <text variable="publisher"/>
             </group>
+            <text variable="DOI" prefix="DOI: "/>
           </else-if>
           <else-if type="thesis">
             <group delimiter=" ">
-              <text variable="title" font-style="italic"/>
+              <text variable="title" font-style="italic" text-case="title"/>
               <text variable="genre" prefix="[" suffix="]"/>
             </group>
             <group delimiter=": ">
@@ -148,7 +156,7 @@
           <else>
             <!-- Books, reports, and anything else: Title. Place: Publisher. -->
             <group delimiter=", ">
-              <text variable="title" font-style="italic"/>
+              <text variable="title" font-style="italic" text-case="title"/>
               <group delimiter=" ">
                 <text term="volume" form="short" text-case="lowercase"/>
                 <text variable="volume"/>
