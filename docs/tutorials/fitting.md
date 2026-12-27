@@ -137,11 +137,11 @@ Every residual is at machine precision, which is what "solved" rather than
 Three unknowns would normally mean a 3-D root-find and a starting guess to go
 with it. This one decouples instead:
 
-1. The **post-Flood** and **Ice Age** pairs both sit at or after \(t_{F2}\),
-   where only \(\lambda_{F2}\) and \(k_{PF}\) enter. Those two pairs pin those
-   two unknowns on their own — a two-pair solve with the Flood's length set to
-   zero, because from the Flood's end onward there is no Flood left to
-   integrate.
+1. The **post-Flood** and **Ice Age** pairs — the second and third — both sit
+   at or after \(t_{F2}\), where only \(\lambda_{F2}\) and \(k_{PF}\) enter.
+   Those two pairs pin those two unknowns on their own — a two-pair solve with
+   the Flood's length set to zero, because from the Flood's end onward there is
+   no Flood left to integrate.
 2. The **pre-Flood** pair then differs from the post-Flood one by the in-Flood
    integral alone, which reduces to a single increasing function of \(k_F\).
    One bracketed root gives \(k_F\), and continuity gives \(\lambda_F\).
@@ -158,6 +158,112 @@ chronologies the guess did not suit; nothing here can do that.
     second_secular_age=..., k_F=...)`, which defaults to `k_F=0` and so
     reproduces the old constant-rate Flood exactly. With \(k_{PF}\) known as
     well, one pair determines \(\lambda_F\): `solve_lambda_F`.
+
+## Any later date as the third anchor
+
+Nothing in that decoupling needs the third pair to be the end of the Ice Age —
+only that it comes *after* the Flood, so that it and the post-Flood pair see the
+same post-Flood relaxation. The Ice Age is just the default. Give any later AGE
+as `third_age`, with its secular age as `third_secular_age`:
+
+```python
+from card import solve_flood_rate
+
+later = solve_flood_rate(
+    pre_flood_secular_age=541e6,   # Flood onset, 4400 YBP
+    post_flood_secular_age=66e6,   # Flood end,   4399 YBP
+    third_secular_age=41.5e6,      # a horizon a century after the Flood...
+    third_age=4300,                # ...at 4300 YBP
+)
+print(f"lambda_F = {later.lambda_F:.4g}   k_F = {later.k_F:.4g}   k_PF = {later.k_PF:.4g}")
+print(f"largest relative residual: {later.max_abs_residual:.0e}")
+```
+
+```text
+lambda_F = 4.56e+09   k_F = 9.598   k_PF = 0.004687
+largest relative residual: 8e-14
+```
+
+That horizon was chosen to sit close to the curve the Ice Age solve already
+draws, and the three rates barely move — a sign the two anchors agree. A third
+pair *inside* the Flood year is refused, because the decoupling no longer
+holds; the least-squares fit below takes it instead.
+
+## More dates than unknowns
+
+With more pairs than rates, no model honors every pair, and the question
+becomes which one misses them *least*. `fit_least_squares` takes a list of
+pairs of any length and minimizes
+
+\[
+\chi^2 = \sum_i \left(\frac{\text{predicted}_i - \text{secular}_i}{\sigma_i}\right)^2
+\]
+
+over the free parameters, which default to the same three:
+
+```python
+from card import fit_least_squares
+
+pairs = [
+    # young AGE, secular age, uncertainty, label
+    (4400, 541e6,  1e7, "Precambrian-Cambrian"),
+    (4399, 66e6,   1e5, "K/Pg"),
+    (4300, 41.5e6, 1e6, "a century after the Flood"),
+    (3500, 8.5e5,  2e4, "a later horizon"),
+    (2556, 11.5e3, 30,  "Ice Age end"),
+]
+fit = fit_least_squares(pairs)
+
+for name, is_log in zip(fit.free_param_names, fit.log_scale):
+    scale = " in log10" if is_log else ""
+    print(f"{name:<8} = {fit.params[name]:<10.4g} (+/- {fit.std_errors[name]:.2g}{scale})")
+print(f"chi^2 = {fit.chi_squared:.2f} on {fit.dof} degrees of freedom")
+for (_, _, _, label), z in zip(pairs, fit.normalized_residuals):
+    print(f"  {label:<26} {z:+.2f} sigma")
+```
+
+```text
+lambda_F = 4.543e+09  (+/- 0.01 in log10)
+k_F      = 9.564      (+/- 0.024)
+k_PF     = 0.004833   (+/- 0.00018 in log10)
+chi^2 = 0.60 on 2 degrees of freedom
+  Precambrian-Cambrian       +0.00 sigma
+  K/Pg                       +0.02 sigma
+  a century after the Flood  -0.59 sigma
+  a later horizon            +0.50 sigma
+  Ice Age end                -0.03 sigma
+```
+
+The tight pairs — the K/Pg boundary and the Ice Age, known to 0.15% and 0.3% —
+are honored almost exactly, and the two loose ones absorb the misfit, each
+about half a sigma out. A \(\chi^2\) near its degrees of freedom says the five
+dates are consistent with one model; a value far above it says they are not,
+and `normalized_residuals` says which pair is pulling.
+
+A few things worth knowing:
+
+- **Uncertainties are optional.** Leave them out of every pair —
+  `(4400, 541e6)` — and each is weighted by its own secular age, so the fit
+  minimizes relative misfit. The standard errors are then estimated from the
+  scatter about the fit.
+- **Any parameter can be free.** `fixed_params` pins whatever you like, in
+  linear units, and everything else is fitted. The default is the flood-only
+  limit, `flood_only_fixed_params()`; add `"k_F": 0.0` to it for a
+  constant-rate Flood.
+- **It agrees with the exact solves.** With as many pairs as free parameters
+  the minimum is \(\chi^2 = 0\), at the same answer `solve_flood_rate` or
+  `solve_flood_only` gives.
+- **It searches globally.** The landscape is not convex — the two-rate fit has
+  a far local minimum that traps a single descent — so \(\chi^2\) is first
+  screened at a thousand quasi-random points and the local searches start from
+  the best of them. `n_starts_at_best` says how many agreed. A seeded local
+  generator places the points, so the same inputs give the same answer.
+- **Tables load too.** `load_pairs_table("pairs.csv")` reads a CSV with
+  `young_age`, `secular_age` and optional `uncertainty` and `label` columns —
+  the format a [run config](../cli.md#constraints) accepts.
+
+The fit is the peak of the likelihood the MCMC below samples, and its
+`initial_guess` is in that sampler's coordinates, ready to start the walkers.
 
 ## The same dates, with uncertainties
 
@@ -341,5 +447,6 @@ card fit myrun.yaml          # the full MCMC, figures included
 
 The config `card init` writes is this tutorial's fit: three constraints, with
 `k_F` free and the walkers started at the exact solve. `card calibrate` picks
-the solve from the number of pairs — two for `solve_flood_only`, three for
-`solve_flood_rate` — so the same file drives both commands.
+the method from the pairs — two for `solve_flood_only`, three for
+`solve_flood_rate`, any other set for `fit_least_squares` — so the same file
+drives both commands, however many pairs it lists.

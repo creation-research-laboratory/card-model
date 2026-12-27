@@ -47,6 +47,12 @@ Example::
       directory: mcmc_output
       figures: true
 
+CONSTRAINTS AS A TABLE — the list may be any length, and each row may be a
+mapping (as above) or a compact ``[young_age, secular_age, uncertainty,
+label]`` list.  ``constraints:`` may also name a CSV file instead of listing
+the rows inline — ``constraints: pairs.csv``, resolved relative to the config
+file — with a header row naming the same columns (see `load_pairs_table`).
+
 TIME CONVENTIONS — the config obeys the package's naming rule, and that rule is
 what makes the chronology keywords unambiguous.  Anywhere a number is expected
 you may instead write the *name* of a chronology quantity: a name ending in
@@ -58,6 +64,7 @@ Unknown keys are rejected rather than ignored: a misspelled ``uncertianty``
 would otherwise silently fall back to a default and change the posterior.
 """
 
+import csv
 import json
 import warnings
 import os
@@ -74,6 +81,7 @@ from .chronology import DEFAULT_CHRONOLOGY, Chronology
 
 if TYPE_CHECKING:            # annotation only — keeps this module stdlib-only
     from .calibrate import CalibrationResult
+    from .least_squares import LeastSquaresResult
 
 __all__ = [
     "Constraint",
@@ -81,6 +89,7 @@ __all__ = [
     "SamplerConfig",
     "example_config_text",
     "load_config",
+    "load_pairs_table",
 ]
 
 #: Name of the worked example shipped inside the package (card/data/).
@@ -106,7 +115,8 @@ DEFAULT_N_STEPS = 20000
 DEFAULT_BURN_IN = 5000
 
 #: How far a constraint's AGE may sit from the chronology's before the
-#: three-pair solve refuses it.  Years, and generous: the point is to catch a
+#: exact three-pair solve refuses it (and `RunConfig.calibrate` falls back to
+#: least squares).  Years, and generous: the point is to catch a
 #: pair aimed at a different event, not to police floating-point noise from a
 #: chronology keyword.
 _AGE_TOLERANCE = 1e-6
@@ -225,37 +235,148 @@ class Constraint:
     Attributes:
         young_age: AGE (years before present) of the event.
         secular_age: Secular age the rock formed then should appear to have.
-        uncertainty: Standard deviation on `secular_age`, in years.
+        uncertainty: Standard deviation on `secular_age`, in years.  A run
+            config requires one on every pair, because the MCMC likelihood
+            needs it; ``None`` is allowed only for pairs read with
+            `load_pairs_table` for a least-squares fit, which then weights
+            each pair by its own secular age.
         label: Optional human-readable name, used in printed output.
     """
 
     young_age: float
     secular_age: float
-    uncertainty: float
+    uncertainty: Optional[float]
     label: str = ""
+
+    #: Column names, in the order a compact list row gives them.
+    FIELDS = ("young_age", "secular_age", "uncertainty", "label")
 
     def as_tuple(self) -> Tuple[float, float, float]:
         """The ``(young_age, secular_age, uncertainty)`` triple MCMCFitter wants."""
+        if self.uncertainty is None:
+            raise ValueError(
+                f"the pair at {self.young_age:g} YBP has no uncertainty, which "
+                "an MCMC likelihood needs."
+            )
         return (self.young_age, self.secular_age, self.uncertainty)
 
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any], chronology: Chronology,
-                  where: str) -> "Constraint":
+    def from_dict(cls, data: Any, chronology: Chronology,
+                  where: str, require_uncertainty: bool = True
+                  ) -> "Constraint":
+        """
+        Build from a mapping, or from a ``[young_age, secular_age,
+        uncertainty, label]`` list (label optional).
+        """
+        if (isinstance(data, SequenceABC)
+                and not isinstance(data, (str, bytes))):
+            if not 2 <= len(data) <= len(cls.FIELDS):
+                raise ValueError(
+                    f"{where}: a list row is [young_age, secular_age, "
+                    f"uncertainty, label] (label optional), got {data!r}"
+                )
+            data = dict(zip(cls.FIELDS, data))
         data = _require_mapping(data, where)
-        _reject_unknown(data, ("young_age", "secular_age", "uncertainty",
-                               "label"), where)
-        for required in ("young_age", "secular_age", "uncertainty"):
-            if required not in data:
-                raise ValueError(f"{where}: missing required key {required!r}")
+        _reject_unknown(data, cls.FIELDS, where)
+        required = cls.FIELDS[:3] if require_uncertainty else cls.FIELDS[:2]
+        for key in required:
+            if key not in data:
+                raise ValueError(f"{where}: missing required key {key!r}")
+        uncertainty = data.get("uncertainty")
+        if uncertainty is not None and not (isinstance(uncertainty, str)
+                                            and not uncertainty.strip()):
+            uncertainty = _resolve(uncertainty, chronology,
+                                   f"{where}.uncertainty")
+            if not uncertainty > 0:
+                raise ValueError(f"{where}.uncertainty must be positive, got "
+                                 f"{uncertainty!r}")
+        elif require_uncertainty:
+            raise ValueError(f"{where}: missing required key 'uncertainty'")
+        else:
+            uncertainty = None
+        label = data.get("label")
         return cls(
             young_age=_resolve(data["young_age"], chronology,
                                f"{where}.young_age"),
             secular_age=_resolve(data["secular_age"], chronology,
                                  f"{where}.secular_age"),
-            uncertainty=_resolve(data["uncertainty"], chronology,
-                                 f"{where}.uncertainty"),
-            label=str(data.get("label", "")),
+            uncertainty=uncertainty,
+            label="" if label is None else str(label),
         )
+
+
+def load_pairs_table(path: str,
+                     chronology: Chronology = DEFAULT_CHRONOLOGY,
+                     require_uncertainty: bool = False
+                     ) -> Tuple[Constraint, ...]:
+    """
+    Read matched date pairs from a CSV (or, by suffix, tab-separated) table.
+
+    The first non-comment row is a header naming the columns, in any order::
+
+        young_age,secular_age,uncertainty,label
+        flood_start_age,540e6,1e7,Precambrian-Cambrian boundary
+        flood_end_age,66e6,1e5,K/Pg boundary
+        4300,3.0e6,3e5,
+        ice_age_end_age,11500,30,end of the Ice Age
+
+    `young_age` and `secular_age` are required; `uncertainty` and `label` are
+    optional columns, and a blank uncertainty cell means none.  As in a run
+    config, a cell may hold a chronology name instead of a number.  Blank lines
+    and lines starting with ``#`` are skipped.  The table may be any length.
+
+    Args:
+        path: The file to read.
+        chronology: Resolves chronology names in the cells.
+        require_uncertainty: Refuse rows without one — set by a run config,
+            whose MCMC likelihood needs them.  A least-squares fit does not:
+            with no uncertainties at all it weights by relative misfit.
+
+    Returns:
+        The pairs, in file order.
+
+    Raises:
+        FileNotFoundError: If `path` does not exist.
+        ValueError: On a missing or unknown column, an empty table, or a cell
+            that is neither a number nor a chronology name.
+    """
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"No matched-pair table at {path!r}")
+    delimiter = "\t" if path.lower().endswith((".tsv", ".tab")) else ","
+    with open(path, newline="", encoding="utf-8-sig") as handle:
+        lines = [line for line in handle
+                 if line.strip() and not line.lstrip().startswith("#")]
+    reader = csv.reader(lines, delimiter=delimiter)
+    try:
+        header = [name.strip().lower() for name in next(reader)]
+    except StopIteration:
+        raise ValueError(f"{path!r} has no header row and no pairs.") from None
+    _reject_unknown(dict.fromkeys(header), Constraint.FIELDS, path)
+    for key in ("young_age", "secular_age"):
+        if key not in header:
+            raise ValueError(f"{path!r}: the header has no {key!r} column.")
+    if require_uncertainty and "uncertainty" not in header:
+        raise ValueError(
+            f"{path!r}: the header has no 'uncertainty' column, which a run "
+            "config needs on every pair."
+        )
+
+    pairs = []
+    for number, row in enumerate(reader, start=2):
+        if len(row) > len(header):
+            raise ValueError(
+                f"{path!r} row {number}: {len(row)} cells under a "
+                f"{len(header)}-column header."
+            )
+        cells = {name: cell.strip() for name, cell in zip(header, row)}
+        cells = {name: cell for name, cell in cells.items()
+                 if cell or name == "label"}
+        pairs.append(Constraint.from_dict(
+            cells, chronology, f"{os.path.basename(path)} row {number}",
+            require_uncertainty=require_uncertainty))
+    if not pairs:
+        raise ValueError(f"{path!r} has a header but no pairs.")
+    return tuple(pairs)
 
 
 @dataclass(frozen=True)
@@ -266,9 +387,11 @@ class SamplerConfig:
     `initial_guess` is where the walkers start, in each parameter's **sampling
     space** (log10 for the log-scale ones, like `priors`).  It is either a
     mapping of free-parameter names to values, or the string ``calibrate``,
-    which solves the config's constraints exactly and starts there — two pairs
-    via `card.calibrate.solve_flood_only`, three via
-    `card.calibrate.solve_flood_rate`.  Omitting it starts the walkers at the
+    which calibrates the config's constraints deterministically and starts
+    there — exactly for two pairs (`card.calibrate.solve_flood_only`) or three
+    (`card.calibrate.solve_flood_rate`), and by weighted least squares
+    (`card.least_squares.fit_least_squares`) for any other set — see
+    `RunConfig.calibrate`.  Omitting it starts the walkers at the
     prior means, which is emcee's usual advice and is wrong for this posterior
     — see `MCMCFitter._find_stuck_walkers`.
     """
@@ -358,16 +481,34 @@ class RunConfig:
                 "A run config needs at least one constraint: a matched date "
                 "pair of a young AGE and the secular age it should appear."
             )
+        for i, constraint in enumerate(self.constraints):
+            if constraint.uncertainty is None:
+                raise ValueError(
+                    f"constraints[{i}] ({constraint.label or ''}"
+                    f"{' at ' if constraint.label else 'at '}"
+                    f"{constraint.young_age:g} YBP) has no uncertainty; a run "
+                    "config needs one on every pair, because `card fit` "
+                    "samples a Gaussian likelihood."
+                )
 
     # ------------------------------------------------------------- loading
     @classmethod
-    def from_dict(cls, data: Mapping[str, Any]) -> "RunConfig":
+    def from_dict(cls, data: Mapping[str, Any],
+                  base_dir: Optional[str] = None) -> "RunConfig":
         """
         Build from an already-parsed config mapping.
+
+        Args:
+            data: The parsed config.
+            base_dir: Directory a ``constraints: table.csv`` path is resolved
+                against.  `from_file` passes the config file's own directory;
+                the default is the current one.
 
         Raises:
             ValueError: On unknown keys, missing constraints, or a value that
                 is neither a number nor a chronology keyword.
+            FileNotFoundError: If ``constraints`` names a table that does not
+                exist.
         """
         data = _require_mapping(data, "config")
         _reject_unknown(data, ("chronology", "constraints", "fixed", "priors",
@@ -378,16 +519,23 @@ class RunConfig:
             if data.get("chronology") is not None else DEFAULT_CHRONOLOGY)
 
         raw_constraints = data.get("constraints")
-        if not isinstance(raw_constraints, SequenceABC) or isinstance(
-                raw_constraints, (str, bytes)):
-            raise ValueError(
-                "config.constraints must be a list of matched date pairs, got "
-                f"{raw_constraints!r}"
+        if isinstance(raw_constraints, str):
+            # A path to a table of pairs rather than the pairs themselves.
+            table = os.path.join(base_dir or os.getcwd(),
+                                 os.path.expanduser(raw_constraints))
+            constraints = load_pairs_table(table, chronology,
+                                           require_uncertainty=True)
+        elif isinstance(raw_constraints, SequenceABC) and not isinstance(
+                raw_constraints, bytes):
+            constraints = tuple(
+                Constraint.from_dict(row, chronology, f"constraints[{i}]")
+                for i, row in enumerate(raw_constraints)
             )
-        constraints = tuple(
-            Constraint.from_dict(row, chronology, f"constraints[{i}]")
-            for i, row in enumerate(raw_constraints)
-        )
+        else:
+            raise ValueError(
+                "config.constraints must be a list of matched date pairs, or "
+                f"the path of a CSV table of them; got {raw_constraints!r}"
+            )
 
         fixed = {
             name: _resolve(value, chronology, f"fixed.{name}")
@@ -462,7 +610,8 @@ class RunConfig:
 
         if data is None:
             raise ValueError(f"{path!r} is empty.")
-        return cls.from_dict(data)
+        return cls.from_dict(data,
+                             base_dir=os.path.dirname(os.path.abspath(path)))
 
     # -------------------------------------------------------------- using
     def build_fitter(self):
@@ -482,6 +631,112 @@ class RunConfig:
             present_time=self.chronology.present_date,
         )
 
+    def ordered_constraints(self) -> Tuple[Constraint, ...]:
+        """
+        The constraints by AGE, oldest first.
+
+        The order every calibration reports its residuals in — exact solve or
+        least squares — so a caller can zip the two together.
+        """
+        return tuple(sorted(self.constraints, key=lambda c: c.young_age,
+                            reverse=True))
+
+    def _three_pair_mismatch(self) -> Optional[str]:
+        """
+        Why three pairs cannot go to `solve_flood_rate`, or None if they can.
+
+        That solve takes the Flood's onset and end AGEs from the chronology,
+        so the two oldest pairs must sit exactly there; the third is generic —
+        any AGE after the Flood's end.  It also determines `k_F`, so `k_F`
+        must not be pinned.
+        """
+        if "k_F" in self.fixed_params:
+            return (
+                "three matched date pairs determine k_F, but this config "
+                f"also pins it (fixed.k_F = {self.fixed_params['k_F']!r}).  "
+                "Remove it to solve for it, or drop a constraint to solve two "
+                "pairs at that fixed k_F."
+            )
+        pre, post, third = self.ordered_constraints()
+        roles = (
+            (pre, self.chronology.flood_start_age, "the Flood's onset",
+             "flood_start_age"),
+            (post, self.chronology.flood_end_age, "the Flood's end",
+             "flood_end_age"),
+        )
+        for constraint, expected, role, keyword in roles:
+            if abs(constraint.young_age - expected) > _AGE_TOLERANCE:
+                return (
+                    f"the three-pair solve matches {role} at {expected:g} YBP "
+                    f"under this chronology, but the constraint there has "
+                    f"young_age {constraint.young_age:g}.  Write `young_age: "
+                    f"{keyword}` so the pair follows the chronology."
+                )
+        if not 0.0 <= third.young_age < (self.chronology.flood_end_age
+                                         - _AGE_TOLERANCE):
+            return (
+                f"the third pair (young_age {third.young_age:g}) must "
+                f"post-date the Flood's end at "
+                f"{self.chronology.flood_end_age:g} YBP for the exact "
+                "three-pair solve."
+            )
+        return None
+
+    def calibration_method(self) -> str:
+        """
+        Which deterministic calibration `calibrate` will run.
+
+        ``"exact-2"`` (`solve_flood_only`), ``"exact-3"``
+        (`solve_flood_rate`) or ``"least-squares"`` (`fit_least_squares`).
+        """
+        n = len(self.constraints)
+        if n == 2:
+            return "exact-2"
+        if n == 3 and self._three_pair_mismatch() is None:
+            return "exact-3"
+        return "least-squares"
+
+    def calibrate(self) -> "CalibrationResult":
+        """
+        Calibrate this config's constraints deterministically, with no sampling.
+
+        This is the **single** dispatch behind `card calibrate`, `card series`
+        and ``sampler.initial_guess: calibrate``, so one file cannot mean two
+        different problems:
+
+          * two pairs, or three that fit the exact three-pair solve, are
+            solved exactly — see `solve_exactly`;
+          * any other set — four pairs or forty, three with `k_F` pinned, a
+            third pair inside the Flood — is fitted by weighted least squares
+            over the config's free parameters (`fit_least_squares`), which
+            returns a `card.least_squares.LeastSquaresResult`.
+
+        Residuals come back in `ordered_constraints` order.
+        """
+        if self.calibration_method() == "least-squares":
+            return self.fit_least_squares()
+        return self.solve_exactly()
+
+    def fit_least_squares(self, **kwargs: Any) -> "LeastSquaresResult":
+        """
+        Weighted least-squares fit of this config's constraints.
+
+        Free parameters are the ones the MCMC fitter would sample — everything
+        fittable that `fixed` does not pin — so the result is the peak of the
+        same likelihood `card fit` explores, and its `theta` is a ready-made
+        starting point for the walkers.  Extra keyword arguments go to
+        `card.least_squares.fit_least_squares` (``n_starts``, ``seed``, ...).
+        """
+        from .least_squares import fit_least_squares
+
+        return fit_least_squares(
+            [(c.young_age, c.secular_age, c.uncertainty, c.label)
+             for c in self.ordered_constraints()],
+            chronology=self.chronology,
+            fixed_params=self.fixed_params,
+            **kwargs,
+        )
+
     def solve_exactly(self) -> "CalibrationResult":
         """
         Solve this config's constraints exactly, with no sampling.
@@ -495,20 +750,23 @@ class RunConfig:
             `k_F` would put them somewhere the posterior does not peak.
           * **three** pairs determine `k_F` as well, via `solve_flood_rate`.
             The three are read by AGE, oldest first: the Flood's onset, the
-            Flood's end, and a later event.
+            Flood's end, and a generic third pair at any AGE after the Flood.
+
+        Most callers want `calibrate`, which falls back to least squares where
+        this refuses.
 
         Returns:
             The `card.calibrate.CalibrationResult` for whichever solve applies.
 
         Raises:
             ValueError: If the config has any other number of constraints, if a
-                three-pair config also pins `k_F`, or if its three AGEs are not
-                the three the chronology places.
+                three-pair config also pins `k_F`, or if its two oldest AGEs are
+                not the Flood's onset and end or its third does not post-date
+                the Flood.
         """
         from .calibrate import solve_flood_only, solve_flood_rate
 
-        ordered = sorted(self.constraints, key=lambda c: c.young_age,
-                         reverse=True)
+        ordered = self.ordered_constraints()
         if len(ordered) == 2:
             flood, second = ordered
             return solve_flood_only(
@@ -520,63 +778,53 @@ class RunConfig:
                 k_F=float(self.fixed_params.get("k_F", 0.0)),
             )
         if len(ordered) == 3:
-            if "k_F" in self.fixed_params:
+            # `solve_flood_rate` reads the Flood's AGEs from the chronology,
+            # so a config whose pairs sit anywhere else would be solved as a
+            # problem it does not describe.  Check rather than substitute.
+            mismatch = self._three_pair_mismatch()
+            if mismatch is not None:
                 raise ValueError(
-                    "three matched date pairs determine k_F, but this config "
-                    f"also pins it (fixed.k_F = "
-                    f"{self.fixed_params['k_F']!r}).  Remove it to solve for "
-                    "it, or drop a constraint to solve two pairs at that fixed "
-                    "k_F."
+                    mismatch + "  Or calibrate by least squares, which "
+                    "accepts pairs anywhere (RunConfig.calibrate)."
                 )
-            # `solve_flood_rate` reads all three AGEs from the chronology, so a
-            # config whose pairs sit anywhere else would be solved as a problem
-            # it does not describe.  Check rather than silently substitute.
-            pre, post, ice = ordered
-            roles = (
-                (pre, self.chronology.flood_start_age, "the Flood's onset",
-                 "flood_start_age"),
-                (post, self.chronology.flood_end_age, "the Flood's end",
-                 "flood_end_age"),
-                (ice, self.chronology.ice_age_end_age,
-                 "the end of the Ice Age", "ice_age_end_age"),
-            )
-            for constraint, expected, role, keyword in roles:
-                if abs(constraint.young_age - expected) > _AGE_TOLERANCE:
-                    raise ValueError(
-                        f"the three-pair solve matches {role} at "
-                        f"{expected:g} YBP under this chronology, but the "
-                        f"constraint there has young_age "
-                        f"{constraint.young_age:g}.  Write "
-                        f"`young_age: {keyword}` so the pair follows the "
-                        "chronology, or use two constraints."
-                    )
+            pre, post, third = ordered
             return solve_flood_rate(
                 pre_flood_secular_age=pre.secular_age,
                 post_flood_secular_age=post.secular_age,
-                ice_age_secular_age=ice.secular_age,
+                third_secular_age=third.secular_age,
+                third_age=third.young_age,
                 chronology=self.chronology,
             )
         raise ValueError(
             f"an exact solve needs two matched date pairs (lambda_F and k_PF) "
-            f"or three (k_F as well), but this config has {len(ordered)}.  Use "
-            "`card fit` for an over- or under-determined problem."
+            f"or three (k_F as well), but this config has {len(ordered)}.  "
+            "Use RunConfig.calibrate (or `card calibrate`), which fits any "
+            "number by least squares, or `card fit` for the full posterior."
         )
 
     def calibrated_start(self) -> Dict[str, float]:
         """
-        Solve this config's constraints exactly, in **linear** units.
+        Calibrate this config's constraints, in **linear** units.
+
+        Goes through `calibrate`: an exact solve where one applies, a
+        least-squares fit otherwise.
 
         Raises:
-            ValueError: If `solve_exactly` cannot apply — see its docstring.
+            ValueError: If neither can apply — e.g. fewer pairs than free
+                parameters.
         """
+        from .least_squares import LeastSquaresResult
+
         try:
-            result = self.solve_exactly()
+            result = self.calibrate()
         except ValueError as error:
             raise ValueError(
                 f"sampler.initial_guess: {SamplerConfig.CALIBRATE!r} could not "
-                f"solve this config.  {error}  Give explicit starting values "
-                "instead."
+                f"calibrate this config.  {error}  Give explicit starting "
+                "values instead."
             ) from error
+        if isinstance(result, LeastSquaresResult):
+            return dict(result.params)
         start = {"lambda_F": result.lambda_F, "k_PF": result.k_PF}
         if len(self.constraints) == 3:
             start["k_F"] = result.k_F

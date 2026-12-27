@@ -10,6 +10,7 @@ read for the constraint ages only.
 """
 
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -253,11 +254,12 @@ def test_calibrate_keyword_starts_at_the_exact_solution():
                                    np.log10(truth.k_PF)])
 
 
-def test_calibrate_keyword_needs_two_or_three_constraints():
+def test_calibrate_keyword_needs_as_many_pairs_as_free_parameters():
+    """One pair cannot pin two rates, exactly or by least squares."""
     config = RunConfig.from_dict(dict(
         MINIMAL, constraints=MINIMAL["constraints"][:1],
         sampler={"initial_guess": "calibrate"}))
-    with pytest.raises(ValueError, match="two matched date pairs"):
+    with pytest.raises(ValueError, match="cannot determine 2 free"):
         config.initial_guess_for(config.build_fitter())
 
 
@@ -283,14 +285,250 @@ def test_three_pairs_reject_a_pinned_k_F():
         config.solve_exactly()
 
 
+def test_three_pairs_with_a_pinned_k_F_are_fitted_by_least_squares():
+    """...but `calibrate` does not refuse them: three pairs for two rates is
+    an over-determined fit, which least squares answers."""
+    config = RunConfig.from_dict(_three_pair_config(
+        fixed=dict(_THREE_PAIR_FIXED, k_F=0.0)))
+    assert config.calibration_method() == "least-squares"
+    result = config.calibrate()
+    assert result.free_param_names == ("lambda_F", "k_PF")
+    assert result.k_F == 0.0
+    assert result.dof == 1
+
+
 def test_three_pairs_reject_a_pair_aimed_elsewhere():
-    """`solve_flood_rate` takes all three AGEs from the chronology, so a pair
-    sitting somewhere else would be solved as a problem the file never
-    described.  It must be refused, not silently relocated."""
+    """`solve_flood_rate` takes the Flood's AGEs from the chronology, so a
+    pair sitting somewhere else would be solved as a problem the file never
+    described.  The exact solve must refuse it, not silently relocate it."""
     data = _three_pair_config()
     data["constraints"][1] = dict(data["constraints"][1], young_age=4000.0)
     with pytest.raises(ValueError, match="the Flood's end"):
         RunConfig.from_dict(data).solve_exactly()
+
+
+def test_a_pair_aimed_elsewhere_is_calibrated_where_it_actually_is():
+    """`calibrate` answers the problem the file describes — by least squares,
+    with every pair at its own AGE — rather than refusing it."""
+    from card import fit_least_squares
+
+    data = _three_pair_config()
+    data["constraints"][1] = dict(data["constraints"][1], young_age=4300.0,
+                                  secular_age=3e6, uncertainty=3e4)
+    config = RunConfig.from_dict(data)
+    assert config.calibration_method() == "least-squares"
+    result = config.calibrate()
+    direct = fit_least_squares([(4400.0, 540e6, 1e7), (4300.0, 3e6, 3e4),
+                                (2556.0, 11500.0, 30.0)])
+    assert result.theta == pytest.approx(direct.theta, rel=1e-9)
+    assert result.chi_squared < 1e-10
+
+
+def test_the_third_pair_need_not_be_the_ice_age():
+    """Any AGE after the Flood's end goes to the exact three-pair solve."""
+    from card import solve_flood_rate
+
+    data = _three_pair_config()
+    data["constraints"][2] = {"young_age": 4300.0, "secular_age": 2.0e6,
+                              "uncertainty": 2e4, "label": "a later layer"}
+    config = RunConfig.from_dict(data)
+    assert config.calibration_method() == "exact-3"
+    result = config.calibrate()
+    truth = solve_flood_rate(540e6, 66e6, third_secular_age=2.0e6,
+                             third_age=4300.0)
+    assert result.k_F == truth.k_F
+    assert result.max_abs_residual < 1e-12
+
+
+def test_a_third_pair_inside_the_flood_goes_to_least_squares():
+    data = _three_pair_config()
+    data["constraints"][2] = {"young_age": 4399.5, "secular_age": 2.0e8,
+                              "uncertainty": 1e6}
+    config = RunConfig.from_dict(data)
+    assert config.calibration_method() == "least-squares"
+    # Sorted by AGE, the in-Flood pair is second, where the exact solve wants
+    # the Flood's end -- and its refusal points at the fallback.
+    with pytest.raises(ValueError, match="calibrate by least squares"):
+        config.solve_exactly()
+    assert config.calibrate().chi_squared >= 0
+
+
+# ----------------------------------------------------------------------------
+# More than three pairs
+# ----------------------------------------------------------------------------
+
+def _five_pair_config(**overrides):
+    data = _three_pair_config(**overrides)
+    data["constraints"] = data["constraints"] + [
+        {"young_age": 4300.0, "secular_age": 41.5e6, "uncertainty": 1e6,
+         "label": "a century after"},
+        {"young_age": 3500.0, "secular_age": 8.5e5, "uncertainty": 2e4},
+    ]
+    return data
+
+
+def test_five_pairs_are_fitted_by_least_squares():
+    from card import LeastSquaresResult
+
+    config = RunConfig.from_dict(_five_pair_config())
+    assert config.calibration_method() == "least-squares"
+    result = config.calibrate()
+    assert isinstance(result, LeastSquaresResult)
+    assert result.n_pairs == 5 and result.dof == 2
+    # Residuals in ordered_constraints order, oldest first.
+    ordered = config.ordered_constraints()
+    assert [c.young_age for c in ordered] == sorted(
+        (c.young_age for c in config.constraints), reverse=True)
+    for constraint, predicted, residual in zip(ordered, result.predicted,
+                                               result.residuals):
+        assert predicted / constraint.secular_age - 1 == pytest.approx(
+            residual)
+
+
+def test_five_pairs_cannot_be_solved_exactly():
+    with pytest.raises(ValueError, match="fits any number by least squares"):
+        RunConfig.from_dict(_five_pair_config()).solve_exactly()
+
+
+def test_calibrate_keyword_starts_many_pairs_at_the_least_squares_fit():
+    config = RunConfig.from_dict(_five_pair_config(
+        sampler={"initial_guess": "calibrate"}))
+    fitter = config.build_fitter()
+    guess = config.initial_guess_for(fitter)
+    assert guess == pytest.approx(list(config.calibrate().theta))
+    assert np.isfinite(fitter.log_posterior(np.array(guess)))
+
+
+def test_least_squares_frees_whatever_the_config_does_not_pin():
+    """Same rule as the MCMC fitter, so the fit is the peak of the likelihood
+    `card fit` samples."""
+    config = RunConfig.from_dict(_five_pair_config())
+    assert config.fit_least_squares(n_starts=2).free_param_names == \
+        config.build_fitter().free_param_names
+
+
+# ----------------------------------------------------------------------------
+# Constraints as a table
+# ----------------------------------------------------------------------------
+
+def test_constraint_rows_may_be_compact_lists():
+    data = dict(MINIMAL, constraints=[
+        ["flood_start_age", 540e6, 1e7, "Precambrian-Cambrian"],
+        ["ice_age_end_age", 11500.0, 30.0],
+    ])
+    config = RunConfig.from_dict(data)
+    assert config.constraints == RunConfig.from_dict(dict(MINIMAL, constraints=[
+        {"young_age": "flood_start_age", "secular_age": 540e6,
+         "uncertainty": 1e7, "label": "Precambrian-Cambrian"},
+        {"young_age": "ice_age_end_age", "secular_age": 11500.0,
+         "uncertainty": 30.0},
+    ])).constraints
+
+
+@pytest.mark.parametrize("row, match", [
+    (["flood_start_age", 540e6], "missing required key 'uncertainty'"),
+    (["flood_start_age", 540e6, 1e7, "label", "extra"], "a list row is"),
+    (["flood_start_age", 540e6, -1.0], "must be positive"),
+])
+def test_malformed_list_rows_are_rejected(row, match):
+    with pytest.raises(ValueError, match=match):
+        RunConfig.from_dict(dict(MINIMAL, constraints=[row]))
+
+
+PAIRS_CSV = """\
+# matched date pairs for the five-pair fit
+young_age,secular_age,uncertainty,label
+flood_start_age,540e6,1e7,Precambrian-Cambrian boundary
+flood_end_age,66e6,1e5,"Cretaceous-Paleogene boundary, K/Pg"
+
+4300,41.5e6,1e6,a century after
+3500,8.5e5,2e4,
+ice_age_end_age,11500,30,end of the Ice Age
+"""
+
+
+def test_constraints_may_name_a_csv_table_beside_the_config(tmp_path):
+    (tmp_path / "pairs.csv").write_text(PAIRS_CSV)
+    data = _five_pair_config()
+    data["constraints"] = "pairs.csv"
+    config = load_config(write(tmp_path, data))
+
+    inline = RunConfig.from_dict(_five_pair_config())
+    assert sorted(c.as_tuple() for c in config.constraints) == sorted(
+        c.as_tuple() for c in inline.constraints)
+    assert config.constraints[1].label == "Cretaceous-Paleogene boundary, K/Pg"
+    assert config.constraints[3].label == ""
+
+
+def test_a_table_round_trips_through_to_dict_as_inline_rows(tmp_path):
+    (tmp_path / "pairs.csv").write_text(PAIRS_CSV)
+    data = _five_pair_config()
+    data["constraints"] = "pairs.csv"
+    config = load_config(write(tmp_path, data))
+    again = RunConfig.from_dict(config.to_dict())
+    assert again.constraints == config.constraints
+
+
+def test_a_config_table_needs_an_uncertainty_column(tmp_path):
+    (tmp_path / "pairs.csv").write_text(
+        "young_age,secular_age\nflood_start_age,540e6\n")
+    data = dict(MINIMAL, constraints="pairs.csv")
+    with pytest.raises(ValueError, match="no 'uncertainty' column"):
+        load_config(write(tmp_path, data))
+
+
+def test_a_missing_table_is_reported(tmp_path):
+    with pytest.raises(FileNotFoundError, match="No matched-pair table"):
+        load_config(write(tmp_path, dict(MINIMAL, constraints="absent.csv")))
+
+
+def test_load_pairs_table_allows_missing_uncertainties(tmp_path):
+    """For a least-squares fit, which then weights by relative misfit."""
+    from card import fit_least_squares, load_pairs_table
+
+    path = tmp_path / "pairs.csv"
+    path.write_text("label,young_age,secular_age\n"
+                    "onset,flood_start_age,540e6\n"
+                    "end,flood_end_age,66e6\n"
+                    "ice,ice_age_end_age,11500\n")
+    pairs = load_pairs_table(str(path))
+    assert [p.uncertainty for p in pairs] == [None, None, None]
+    assert pairs[0].young_age == 4400.0 and pairs[0].label == "onset"
+    assert fit_least_squares(pairs, n_starts=2).weighting == "relative"
+
+
+def test_load_pairs_table_reads_tab_separated_files(tmp_path):
+    from card import load_pairs_table
+
+    path = tmp_path / "pairs.tsv"
+    path.write_text("young_age\tsecular_age\tuncertainty\n"
+                    "4400\t540e6\t1e7\n2556\t11500\t30\n")
+    assert [p.as_tuple() for p in load_pairs_table(str(path))] == [
+        (4400.0, 540e6, 1e7), (2556.0, 11500.0, 30.0)]
+
+
+@pytest.mark.parametrize("text, match", [
+    ("", "no header row"),
+    ("young_age,secular_age\n", "no pairs"),
+    ("young_age,secular_age,sigma\n4400,1,1\n", "unrecognized key"),
+    ("young_age,uncertainty\n4400,1\n", "no 'secular_age' column"),
+    ("young_age,secular_age\n4400,1,2\n", "cells under a 2-column header"),
+    ("young_age,secular_age\nflood_onset,1\n", "not a number or a known"),
+])
+def test_malformed_tables_are_rejected(tmp_path, text, match):
+    from card import load_pairs_table
+
+    path = tmp_path / "pairs.csv"
+    path.write_text(text)
+    with pytest.raises(ValueError, match=match):
+        load_pairs_table(str(path))
+
+
+def test_a_run_config_refuses_a_pair_without_uncertainty():
+    from card import Constraint
+
+    with pytest.raises(ValueError, match="has no uncertainty"):
+        RunConfig(constraints=(Constraint(4400.0, 540e6, None),))
 
 
 def test_two_pairs_still_solve_at_a_pinned_k_F():
@@ -401,3 +639,33 @@ def test_t_F2_may_be_pinned_but_is_never_fitted():
     assert config.fixed_params["t_F2"] == 1657.0
     assert "t_F2" not in fitter.free_param_names
     assert fitter.theta_to_params(np.array([6.0, -3.0])).t_F2 == 1657.0
+
+
+# ---------------------------------------------------------- worked example
+EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
+
+
+def test_the_ice_age_example_table_is_fitted_by_least_squares():
+    """`examples/ice_age_pairs.{csv,yaml}` -- the shipped three pairs plus the
+    start of the Ice Age -- load, dispatch to least squares, and say what their
+    comments say: the fourth pair misses the three-pair solution by ~1.6 sigma
+    and barely moves it."""
+    from card.calibrate import solve_flood_rate
+
+    config = load_config(EXAMPLES / "ice_age_pairs.yaml")
+    labels = [c.label for c in config.ordered_constraints()]
+    assert len(labels) == 4 and "Ice Age start" in labels[2]
+    assert config.calibration_method() == "least-squares"
+
+    fit = config.calibrate()
+    assert fit.success and fit.dof == 1 and not fit.at_bounds
+    assert fit.chi_squared == pytest.approx(2.635, rel=1e-3)
+    assert fit.normalized_residuals[2] == pytest.approx(-1.62, abs=0.01)
+    assert all(abs(z) < 0.05 for i, z in enumerate(fit.normalized_residuals)
+               if i != 2)
+
+    exact = solve_flood_rate(540e6, 66e6, 11500.0)
+    assert exact.model.forward_age(3700.0) == pytest.approx(2.255e6, rel=1e-3)
+    for name in ("lambda_F", "k_F", "k_PF"):
+        assert getattr(fit, name) == pytest.approx(getattr(exact, name),
+                                                   rel=1e-3)

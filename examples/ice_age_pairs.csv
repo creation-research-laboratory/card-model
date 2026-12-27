@@ -1,0 +1,24 @@
+# Four matched date pairs for the default chronology (Earth 6056 years old,
+# Flood DATE 1656-1657, Ice Age ending DATE 3500).
+#
+# young_age is an AGE: years before present.  A chronology name such as
+# flood_start_age can stand in for the number and is checked against the
+# chronology, so a change there cannot leave this table quietly out of step.
+#
+# The first three rows are the shipped three-pair fit (src/card/data/flood_only.yaml),
+# which they determine exactly.  The fourth puts the START of the Ice Age at
+# 3700 YBP (DATE 2356, about 700 years after the Flood) and matches it to the
+# base of the Pleistocene, 2.58 Myr.  The three-pair solution predicts 2.26 Myr
+# for that date, a 1.6-sigma miss, so with four pairs and three unknowns no
+# model honors them all and they are fitted by weighted least squares:
+#
+#     card calibrate examples/ice_age_pairs.yaml
+#
+# Uncertainties are one sigma, in years.  Leave the column out entirely to
+# weight each pair by its own secular age instead (Python only:
+# card.load_pairs_table; a run config needs them for its likelihood).
+young_age,secular_age,uncertainty,label
+flood_start_age,540.0e6,1.0e7,Precambrian-Cambrian boundary (Flood onset)
+flood_end_age,66.0e6,1.0e5,Cretaceous-Paleogene boundary (Flood end)
+3700,2.58e6,2.0e5,base of the Pleistocene (Ice Age start)
+ice_age_end_age,11500.0,30.0,end of the Ice Age
