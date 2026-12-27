@@ -198,13 +198,90 @@ def test_calibrate_solves_the_same_config(capsys, config_path):
     assert "Precambrian-Cambrian boundary" in printed
 
 
-def test_calibrate_needs_two_or_three_constraints(capsys, tmp_path):
+def test_calibrate_needs_as_many_pairs_as_free_parameters(capsys, tmp_path):
     single = dict(SMOKE_CONFIG,
                   constraints=SMOKE_CONFIG["constraints"][:1])
     path = tmp_path / "one.yaml"
     path.write_text(yaml.safe_dump(single))
     assert main(["calibrate", str(path)]) == 2
-    assert "two matched date pairs" in capsys.readouterr().err
+    assert "cannot determine 2 free" in capsys.readouterr().err
+
+
+# ----------------------------------------------------------------------------
+# Any number of pairs: least squares, from a table
+# ----------------------------------------------------------------------------
+
+#: Five pairs for three rates.  The two extra rows sit about half a sigma off
+#: what the exact three-pair solution predicts at their AGEs (40.9 Myr at 4300
+#: YBP, 0.86 Myr at 3500), so the fit is a real trade-off, but a well-posed
+#: one with chi^2 of order one.
+PAIRS_TABLE = """\
+young_age,secular_age,uncertainty,label
+flood_start_age,540e6,1e7,Precambrian-Cambrian boundary
+flood_end_age,66e6,1e5,Cretaceous-Paleogene boundary
+4300,41.5e6,1e6,a century after the Flood
+3500,8.5e5,2e4,
+ice_age_end_age,11500,30,end of the Ice Age
+"""
+
+
+@pytest.fixture
+def table_config_path(tmp_path):
+    (tmp_path / "pairs.csv").write_text(PAIRS_TABLE)
+    data = dict(
+        SMOKE_CONFIG,
+        constraints="pairs.csv",
+        fixed={"lambda_c": 1.0, "k_c": 0.0, "t_c": 1.0,
+               "t_F": "flood_start_date", "t_F2": "flood_end_date"},
+        priors={"lambda_F": {"mean": 9.7, "sigma": 1.0},
+                "k_F": {"mean": 9.6, "sigma": 5.0},
+                "k_PF": {"mean": -2.3, "sigma": 1.0}},
+    )
+    path = tmp_path / "table.yaml"
+    path.write_text(yaml.safe_dump(data))
+    return str(path)
+
+
+def test_calibrate_fits_a_table_of_pairs_by_least_squares(
+        capsys, table_config_path):
+    from card import load_config
+
+    assert main(["calibrate", table_config_path]) == 0
+    printed = capsys.readouterr().out
+    fit = load_config(table_config_path).calibrate()
+
+    assert "weighted least squares, 5 matched pairs, 3 free" in printed
+    assert f"{fit.params['k_F']:.6g}" in printed
+    assert "on 2 degree(s) of freedom" in printed
+    assert "a century after the Flood" in printed
+    assert "sigma)" in printed
+
+
+def test_series_writes_a_least_squares_calibration(capsys, table_config_path,
+                                                   tmp_path):
+    out = tmp_path / "series.csv"
+    assert main(["series", table_config_path, "-o", str(out), "-n", "50"]) == 0
+    text = out.read_text()
+    assert "a century after the Flood" in text
+    assert "true_age_ybp" in text
+
+
+def test_fit_samples_a_table_of_pairs_around_the_least_squares_fit(
+        tmp_path, table_config_path):
+    """MCMC over five pairs, walkers started at the least-squares peak: the
+    chain should stay in its neighbourhood (the priors are broad next to the
+    constraints, so the posterior peak and the chi^2 minimum nearly agree)."""
+    from card import load_config
+
+    out = fit(table_config_path, tmp_path / "run", "--no-figures")
+    results = load_results(str(out / "chain.h5"))
+    assert results["chain"].shape == (60, 8, 3)
+    assert len(results["stuck_walkers"]) == 0
+
+    peak = load_config(table_config_path).calibrate()
+    median = np.median(results["samples"], axis=0)
+    errors = np.array([peak.std_errors[n] for n in peak.free_param_names])
+    assert np.all(np.abs(median - np.array(peak.theta)) < 5 * errors)
 
 
 def test_calibrate_solves_three_pairs(capsys, tmp_path):
@@ -258,3 +335,13 @@ def test_a_bad_config_exits_nonzero_without_a_traceback(capsys, tmp_path):
 def test_a_missing_config_exits_nonzero(capsys, tmp_path):
     assert main(["fit", str(tmp_path / "absent.yaml")]) == 2
     assert "No run config" in capsys.readouterr().err
+
+
+def test_the_table_is_consistent_to_within_its_error_bars(table_config_path):
+    """Pins the claim in PAIRS_TABLE's comment, which the MCMC comparison
+    above leans on."""
+    from card import load_config
+
+    fit = load_config(table_config_path).calibrate()
+    assert fit.reduced_chi_squared < 2
+    assert max(abs(r) for r in fit.normalized_residuals) < 1.5
