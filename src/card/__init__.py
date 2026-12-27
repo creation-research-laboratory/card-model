@@ -81,7 +81,7 @@ _EXPORTS = {
     # deterministic calibration
     "CalibrationResult": "card.calibrate",
     "solve_flood_rate": "card.calibrate",
-    # least squares over any number of matched pairs (numpy/scipy, lazily)
+    # least squares over any number of matched pairs (stdlib only)
     "LeastSquaresResult": "card.least_squares",
     "fit_least_squares": "card.least_squares",
     "flood_only_fixed_params": "card.least_squares",
