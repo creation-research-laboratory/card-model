@@ -187,23 +187,26 @@ as a parameterized, piecewise function of time that defines how the rate of radi
 through time, with parameters that can be specified or solved for given 
 appropriate data, following @mogk2023.
 We adopt a particular form of this function that both allows for quite a bit of flexibility in the design of various accelerated decay functions and has minimal parameters that must be tuned.
-The form we specify (exponential) is also easy to integrate and differentiate, making it easier to calculate the equivalent young-earth age for a given secular age, and vice versa.
+The form we specify (exponential) is also easy to integrate and differentiate analytically, making it easier to validate the equivalent young-earth age for a given secular age, and vice versa.
+Finally, a step function followed by an exponential decay is a form that we expect based on other natural processes, such as the rate of aftershocks following a major earthquake.
 
 ## B. Derivation
 
 ### a. Mathematical Assumptions and Basic Framework
 
-Our model for the time-dependent decay rate, $\lambda(t)$, breaks history up into three periods of time: the Creation week, the Flood year, and the post-Flood period. 
-Accelerated decay may occur instantaneously at the start of the Creation week and the Flood and then immediately begin to decline, or there may be an extended time period over which the decay rate returns to the background, depending on the decay constant, which can be specified separately for each accelerated period.
-$\lambda(t)$ during each these periods is parameterized by a potential spike in the decay rate, followed by a period of exponential decay back to the background decay rate, $\lambda_{bg}$, which is assumed to be the decay rate measured today.
-To make things simpler, we normalize $\lambda(t)$ by $\lambda_{bg}$, so that $\lambda_{bg} = 1$ and all other decay rates are expressed as a ratio to the background decay rate. This works because of our assumption that all isotopes are affected percentage-wise the same, so that the ratio of decay rates for any isotope to the background decay rate is the same for all isotopes.
+Our framework for the time-dependent decay rate, $\lambda(t)$, breaks history up into four periods of time: the Creation week, the pre-Flood period from Creation to the Flood, the Flood year, and the post-Flood period. 
+Accelerated decay may occur instantaneously at the start of the Creation week and the Flood and then immediately begin to decline, or there may be an extended time period over which the decay rate returns to the background. 
+This is specified based on the decay constant, which can be different for each accelerated period.
+$\lambda(t)$ during each these periods is parameterized by a potential spike in the decay rate, followed by a period of exponential decay back to the background decay rate, $\lambda_{bg}$, which is assumed to be the decay rates measured today.
+To make things simpler, we normalize $\lambda(t)$ by $\lambda_{bg}$, so that $\lambda_{bg} = 1$ and all other decay rates are expressed as a ratio to the background decay rate. 
+This works because of our assumption that all isotopes are affected percentage-wise the same, so that the ratio of decay rates for any isotope to the background decay rate is the same for all isotopes.
 Furthermore, as noted in the Introduction we do not try to distinguish between different isotope systems and we model "age" directly instead of trying to identify product ratios of specific systems. 
-This essentially means that we assume that secular scientists have done their jobs correctly of assigning an age to a rock or system and convert from the "accepted age" to true age directly, rather than "radiometric age". 
+This essentially means that we assume that secular ages assigned to a rock or system are the correct "radiometric age," which we then convert to the equivalent young-earth age directly. 
 We discuss in the Discussion section the validity of these assumptions. 
 
 Using our chosen assumptions, we define the general mathematical framework for the time-dependent decay rate, $\lambda(t)$, as a piecewise function that defines how the rate of radiometric decay evolves through time.
-The model is broken into three time periods: Creation to Flood, Flood year, and post-Flood. 
-Each of these phases is begun (or can be) by a step change in the rate, followed by exponential decline back to background. 
+The model is broken into four time periods: Creation Week, Creation to the Flood, the Flood year, and the post-Flood time period. 
+We allow for a possible constant decay rate during Creation Week, as there are 6 days, but otherwise these phases begin by a possible step change in the rate, followed by exponential decline back to the background rate $\lambda_{bg}$. 
 Mathematically: 
 $$
 \lambda(t) = \begin{cases}
@@ -216,30 +219,10 @@ $$ {#eq-general-model}
 
 where $t$ is measured as time in years after Day 1 of creation, $t = 0$.
 Throughout this paper a symbol written $t$ counts years after Creation (a *date*) and a symbol written $\tau$ or $A$ counts years before present (an *age*); the two run in opposite directions and are related by $t = A_E - \tau$, where $A_E$ is the age of the Earth, which is numerically also the date of the present. @eq-general-model can be re-written using this to put everything in terms of years before present if desired.
-Each of the three time periods is written in the same form — an excess over the background rate that decays exponentially, plus the background rate itself — so that $\lambda(t)$ approaches $\lambda_{bg}$ from above in every period and can never fall below it, however fast or however long it decays.
+Each of the four time periods is written in the same form — an excess over the background rate that decays exponentially, plus the background rate itself — so that $\lambda(t)$ approaches $\lambda_{bg}$ from above in every period and can never fall below it, however fast it decays.
 @tbl-notation summarizes the notation used throughout the paper.
 We further assume a time period for the Flood of one year, $t_{F2} = t_{F} + 1$, and that $\lambda_{F2}$ equals $\lambda_F$ when $k_F = 0$ and is smaller otherwise. 
 Because we assume continuity of the decay rate, $\lambda_{F2}$ is not a free parameter, it is fixed by the rate at the end of the Flood.
-
-
-We can plot the general mathematical model represented in @eq-general-model:
-
-```{python}
-#| label: schematic-params
-schematic = GeneralModelParams(
-    lambda_c=1e3,
-    lambda_F=1e5,
-    lambda_bg=1.0,
-    k_c=1e-1,
-    k_F=1.0,      # the rate falls across the Flood year
-    k_PF=1e-2,
-    t_c=1,
-    t_F=FLOOD_START_DATE,
-)
-
-print(f"lambda at the Flood's end: {schematic.lambda_F2:,.0f} x background")
-```
-
 @fig-general-model shows schematically how @eq-general-model would look for a particular set of choices for the parameters.
 
 
@@ -248,26 +231,27 @@ print(f"lambda at the Flood's end: {schematic.lambda_F2:,.0f} x background")
 From the general model simpler versions can be derived by making additional assumptions.
 Following @vardiman2005radioisotopes, we can neglect the increased rate during Creation Week and only allow for accelerated decay during the Flood. 
 We will make this assumption for most of the paper in order to simply the calibration. 
-Other possible assumptions could be allowing $\lambda_F \to \infty$ so that $\lambda_F = \lambda_{F2}$, essentially a constant decay rate during the Flood, or setting $k_{PF} = k_F$, so that there is no change in the decay rate at the end of the Flood. 
-For this study, we will allow maximum flexibility in the choice of Flood and post-Flood parameters, and use matched date-pairs to determine what those parameters should be. 
+Other possible assumptions could be allowing $\lambda_F \to \infty$ so that $\lambda_F = \lambda_{F2}$, a constant decay rate during the Flood, or setting $k_{PF} = k_F$, so that there is no change in the decay rate at the end of the Flood. 
+For this study, we will allow maximum flexibility in the choice of Flood and post-Flood parameters, and use matched date-pairs to determine what those parameters should be, while assuming that there is no accelerated decay during Creation Week.
 
 ## C. WHY EXPONENTIAL DECAY?
 
-Prior studies have proposed different models. 
+Prior studies have proposed different models for the time evolution of accelerated decay.
 RATE authors [@vardiman2005radioisotopes] proposed two periods of accelerated, one larger one during Creation Week and one that occurred during the Flood, with a gradual ramp-down to modern decay rates after each. 
 @humphreys14 suggested a model based on the remenant magnetizations of lunar rock samples that includes a pulse of accelerated decay during the Flood with a gradual ramp-down and a constant decay rate prior to the Flood which was higher than present-day rates.
 @mogk2023 suggested an inverted bell curve that began just prior to the Flood and peaked during the Flood, with a ramp-down to the end of the Flood. 
-@chaffin19 suggested that a function that steps up, holds constant for a period of time, and then steps down instantaneously might be a good model for the decay rate during the Flood, based on the behavior of the quantum wavefunction, for which there are discrete energy states.  
+@chaffin19 suggested a function that steps up, holds constant for a period of time, and then steps down instantaneously, based on the behavior of the quantum wavefunction, for which there are discrete energy states.  
 This is likely a reasonable assumption, but does not fit well with the observation that several million years worth of radiometric decay have occurred since the Pleistocene, which could require that the decay rate did not return to background immediately after the Flood, but instead decayed back to background over a period of time that extended all the way to the historic period (~1000 B.C.). 
 The problem is even more significant for an earlier Flood/post-Flood boundary. 
 
-As noted, we will not try to identify what mechanism is responsible for accelerated decay; instead, we assume a particular form for the acceleration function and work out the implications of that form. 
-However, we do note that a gradual exponential decay is not inconsistent with discrete quantum energy states, if the acceleration mechanism allowed for a population of atoms that each individually transitioned directly from the "excited" state at the higher decay rate to the ordinary state, but the transition did not occur at the same time for all atoms. 
-Our model, with an immediate jump in the rate of aging followed by a gradual decline (exponential decay) in the rate is motivated by the many natural processes that follow this basic pattern, including not least the radioactive decay process itself. 
+As noted in Section I, we will not try to identify what mechanism is responsible for accelerated decay; instead, we assume @eq-general-model as the general framework for the acceleration function and provide a mechanism for determining the parameters of that framework, which results in a specific model.
+In this paper, we will refer to @eq-general-model as the "framework" and a specific realization of that framework with calibrated parameters as a "model." 
+The exponential framework, with an immediate jump in the rate of aging followed by a exponential decay in the rate is motivated by the many natural processes that follow this basic pattern, including not least the radioactive decay process itself. 
 The catastrophic beginning to the Flood suggests a step change is appropriate, and the long recovery time at the end of the Flood and for years afterward suggests a gradual decay back to background is a reasonable pattern to emulate. 
 However, the framework we will propose is general enough other models could easily be substituted if desired. 
-For example, the exponential framework we propose can in fact be adopted to a unit step function that begins and ends at the same time as the Flood, which may be more consistent with the expectation of @chaffin19. 
-The framework also allows for many more different types of models, including a model that increases at the beginning of the Flood and then immediately decays back to background, or a model that decays back to background over a period of time, or a model that maintains a high accelerated decay rate during the Flood and then (quickly or slowly) returns to normal. 
+For example, the exponential framework we propose can in fact be adopted to a step function that begins and ends at the same time as the Flood, which may be more consistent with the expectation of @chaffin19. 
+The framework also allows for many more different types of models. 
+Examples include an accelerated decay model that increases at the beginning of the Flood and then immediately decays back to background (i.e., no transition at the end of the Flood), or a model that maintains a constant high accelerated decay rate during the Flood and then quickly returns to normal, similar to the model proposed by @mogk2023. 
 The flexibility of the framework allow for many different types of models to be tested. 
 In the next section, we will discuss how matched date pairs (a secular age / true age pair) can be used to calibrate the model based on different assumptions. 
 Calibrated models can then be run to test their implications for various geologic processes, archeological events, and consistency with the biblical data. 
@@ -296,12 +280,9 @@ In the secular model, where $\lambda$ is constant and equal to $\lambda_{bg}$, t
 $$
 r(t_{sec}) = e^{-\lambda_{bg} t_{sec}}
 $$ {#eq-ratio-secular}
-In the young-age model, where $\lambda$ is a function of time, we have:
-$$
-r(t_p) = e^{-\int_{0}^{t} \lambda(t') dt'}.
-$$ {#eq-ratio-young-age}
-
-Because the observed ratio of parent to daughter isotopes is the same for both methods, we can set the two equations equal to each other, and that gives us a relationship to find the true age given a secular age: 
+In the young-age model, where $\lambda$ is a function of time, @eq-ratio-integral does not simplify directly. 
+However, piecewise integration may be used for @eq-general-model. 
+Because the observed ratio of parent to daughter isotopes is the same for both the secular and young-earth time scales, we can set the two equations equal to each other, and that gives us a relationship to find the true age given a secular age: 
 $$
 e^{-\lambda_{bg} t_{sec}} = e^{-\int_{0}^{t} \lambda(t') dt'}
 $$ {#eq-ratio-equality}
@@ -310,28 +291,30 @@ $$
 - t_{sec} = -\int_{0}^{t} \frac{\lambda(t')}{\lambda_{bg}} dt'
 $$ {#eq-ratio-equality-solved}
 
-which can be solved numerically for $t$ given a particular form of the equation for $\lambda(t)$. 
-Note that this is the same for as Eq. 4 in @mogk2023. 
+which can be solved numerically for $t$ given a particular form of the equation for $\lambda(t)$ and a known $t_{sec}$. 
+Note that this equation is the same as Eq. 4 in @mogk2023. 
 
 ## B. Matched Date Pairs - A basis for calibration
 
-As noted in the previous section, a particular secular age can be converted to a true age given a particular form of $\lambda(t)$ from @eq-general-model. 
-However, in order to specify the parameters in @eq-general-model it is necessary to use matched date pairs $(t_{sec}, t)$ and solve the inverse problem for the parameters in the model. 
+As noted in the previous section, a particular secular age can be converted to a young-earth age given a particular form of $\lambda(t)$ from @eq-general-model. 
+However, in order to solve for the parameters in @eq-general-model it is necessary to use matched date pairs $(t_{sec}, t)$ and solve the inverse problem for the parameters that match. 
 This is provides a "calibrated model." 
 We can run experiments by considering example cases where we assume the true age of a particular formation, rock, layer, fossil, etc. and then use those with the corresponding secular ages (assumed known and correct) to build one realization of a young-age model. 
 "One realization" means that assuming a different set of date pairs would result in a slightly different model.
-For example, the precise date of the Flood is unknown (at least when considering the entire young-age creation community), but we can specify the start of the Flood as the pre-Cambrian - Cambrian boundary (~541Ma) and pick a true age for the start of the Flood consistent with the biblical and historical data, for example 2400 B.C. Doing so, we now have a "matched date pair" that can be used for calibration. 
+For example, the precise date of the Flood is unknown (at least when considering the entire young-age creation community), but as an example we can specify the start of the Flood to be the pre-Cambrian - Cambrian boundary (~541Ma) and pick a true age for the start of the Flood consistent with the biblical and historical data, for example 2400 B.C. Doing so, we now have a "matched date pair" that can be used for calibration. 
 
 However, specifying a single matched date pair is not enough; we require at least as many constraints as there are unknowns in @eq-general-model or its simplifications. 
 For the rest of this paper, we will assume that $\lambda_c = \lambda_{bg}$ (i.e., no Creation week acceleration), and we will assume that $t_{F2} = t_F + 1$ (i.e., a year-long Flood). 
 This leaves four unknown parameters to solve for: $\lambda_F, \lambda_{F2}, k_F, k_{F2}$. 
 However, we will add one more constraint by requiring that $\lambda(t \to t_{F2}^-) = \lambda(t \to t_{F2}^+)$, that is to say, the accelerated decay rate should be continuous across the Flood-post-Flood boundary. 
+We will require continuity but not a smooth transition; i.e., there may be a kink in the rate $\lambda(t)$ at the end of the Flood. 
 The net effect is that we will need just three additional constraints to specify the four parameters in @eq-general-model. 
 
-As with any inverse problem, even having three matched date pairs is not enough if the constraints are not independent. 
+As with any inverse problem, even having three matched date pairs is not enough if the constraints are not independent and well-posed. 
 In our case, having only date pairs prior to the start of the Flood or during the historic period would not be sufficient to constrain the temporal evolution of $\lambda(t)$ during the Flood to post-Flood boundary period, for example. 
-The counter point is that having more than three matched date pairs would require solving a least-squares system, as all four or more pairs are not likely to be mutually satisfied perfectly (if they were, one or more would be redundant). 
-We discuss this scenario later and describe least-squares approaches for dealing with it. 
+
+Having more than three matched date pairs requires solving a least-squares system, as four or more pairs are not likely to be mutually satisfied perfectly (if they were, one or more would be redundant). 
+We discuss this scenario later and describe a least-squares method for dealing with it. 
 Overall, the important point to note is that care is needed when choosing matched date pairs and a careful assessment of solutions is required. 
 
 ## C. Assumptions About Matched Date Pairs
@@ -339,20 +322,21 @@ Overall, the important point to note is that care is needed when choosing matche
 Given pairs of ages known in both the secular and young-age models, we can calculate the decay constants $k_F, k_{PF}$ and the acceleration factors $\lambda_F, \lambda_{PF}$. 
 However, as noted above, in most cases we do not know what the true age is of important events that would be needed to fully specify the model parameters in @eq-general-model. 
 As a result, in this paper we propose a scientific approach that first proposes a model, and then tests how its implications compare to observations. 
+We also build uncertainty estimation directly into the CARD models in the case that either the dates are uncertain or there are more constraints than unknowns. 
 The process is as follows. 
 
 First, we assume a set of matched date pairs based on important dates from a young-age perspective. 
 An example set of dates would be the start of the Flood, the end of the Flood, and the end of the Ice Age. 
-We propose a set of true dates for these events, and also assume what geologic events correspond to them. 
-As an example, we might choose to assume a biblical chronology based on the Masoretic text, with a high Flood/post-Flood boundary in the Plio-Pleistocene. 
-Doing this would give a set of date pairs as follows: 
+We propose a set of young-earth dates for these events, and what geologic dates correspond to them. 
+As an example, we might choose to assume a biblical chronology based on the Masoretic text, with a high Flood/post-Flood boundary in the Pleistocene. 
+Doing this could give a set of date pairs as follows: 
 
 - (541 Ma, 2400 B.C.): Start of the Flood
 - (2.58 Ma, 2399 B.C.): End of the Flood
 - (12 ka, 560 B.C.): End of the Ice Age
 
 Each line is a (secular age, true age) pair that specifies the two dates that are to be treated as constraints when solving @eq-ratio-equality-solved.
-One set of three matched date-pairs could be considered as representing one realization of @eq-general-model; the previous example would be one particular model out of many that could be chosen. 
+One set of three matched date-pairs could be considered as representing one model realization of @eq-general-model; the previous example would be one particular model out of many that could be chosen. 
 One such alternative would be to choose a chronology more consistent with the Septuagint, and assume an early Flood/post-Flood boundary at the K-Pg boundary: 
 
 - (541 Ma, 3320 B.C.): Start of the Flood
@@ -405,14 +389,15 @@ print(f"Oldest secular age this model can produce: "
 ```
 
 All three pairs are honored to machine precision.
-The solved $k_F$ is large — the decay rate falls by more than four orders of magnitude within the Flood year.
+In this example, the solved $k_F$ is large — the decay rate falls by more than four orders of magnitude within the Flood year.
 @fig-age-curve shows the forward age curve under the calibrated flood-only model.
+We discuss specific example models further in Section IV.F. 
 
 ### D. Least-squares calibration when there are more matched date pairs than free parameters
 
-As noted in Section ***, for the particular setup of @eq-general-model we are using with three unknowns, we need exactly three constraints to solve for the parameters.
+As noted in Section III.B., for the particular setup of @eq-general-model we are using with three unknowns, we need exactly three constraints to solve for the parameters.
 However, if we have more than three matched date pairs, we can use a least-squares approach to find the best fit parameters that minimize the residuals between the predicted and observed ages.
-The implication is that our matched date-pairs may not be perfectly consistent with the model, but the overall fit will be the best possible that exlains all of the pair data. 
+The implication is that our matched date-pairs may not be perfectly consistent with the model, but the overall fit will be the best possible that exlains all of the pairs. 
 An example of this would be to add a fourth constraint to one of the lists given above, such as a matched pair for the start of the Ice Age. 
 In that case, the constraints might look like:
 
@@ -425,15 +410,18 @@ The CARD software solves such over-determined problems by weighted least squares
 
 ### E. Uncertainty quantification
 
-With the introduction of least squares solutions to @eq-general-model, we can also introduce uncertainty quantification into the model.
-This can be done in several ways, but in this case we will use a Monte Carlo approach to propagate uncertainty. 
+We can also introduce uncertainty quantification into the model.
+There are two sources of uncertainty: 1) uncertainty in the dates, particularly the young-earth dates used in the matched date pairs, and 2) uncertainty due to having an "over-determined" system, where there are more "noisy" measurements than there are parameters to solve for. 
+In these cases, the uncertainty quantified by the algorithm is the uncertainty in the calibrated model parameters ($k_F, k_{PF}$, etc.). 
+These uncertainties can be then propagated through the age model and used to determine uncertainties in the derived models. 
+
+Uncertainty estimation can be done in several ways, but in CARD we use a Monte Carlo approach to propagate uncertainty. 
 We estimate posterior distributions of the model parameters using the Metropolis–Hastings algorithm [@Hastings1970; @Metropolis1953], which is a Markov Chain Monte Carlo (MCMC) method.
-The reason is that, as noted above, we do not necessarily know the exact time of the end of the Ice Age within a young-age framework, for example. 
 We can specify both an age and an uncertainty with a Monte Carlo framework, and that will allow us to propagate uncertainty from the matched date pairs to the model parameters.
-We can also naturally more date pairs than unknowns, and the Monte Carlo approach will allow us to explore the parameter space and find not only the best fit parameters, but also the uncertainty in those parameters.
+We can also naturally handle more date pairs than unknowns, and the Monte Carlo approach allows for exploring the parameter space and finding not only the best fit parameters, but also the uncertainty in those parameters.
 We use the Metropolis-Hastings Markov Chain Monte Carlo (MCMC)algorithm to sample the parameter space and find the posterior distribution of the parameters given the data.
 The algorithm works by searching over the space of all possible parameter values, and accepting or rejecting new parameter values based on how well they fit the data and based on an acceptance probability that allows for exploration of the parameter space.
-More details can be found in the standard references [@ChibGreenberg1995; @Gilks1996; @Gelman2013BDA; @RobertCasella2004], and an example in geophysics in @MosegaardTarantola1995. 
+More details on MCMC and the Metropolis-Hastings algorithm can be found in the standard references [@ChibGreenberg1995; @Gilks1996; @Gelman2013BDA; @RobertCasella2004], and an example in geophysics in @MosegaardTarantola1995. 
 We show an example for this problem in Section IV. 
 
 # IV. IMPLEMENTING THE FRAMEWORK IN A USER-FRIENDLY SOFTWARE
@@ -453,20 +441,30 @@ Default values used by the package include the age of the Earth at 6056 years, w
 Two time variables are used, and the software distinguishes them by name. A *date* $t$ counts years after Day 1 of Creation, and an *age* $\tau$ counts years before present, with $t = A_E - \tau$, where $A_E$ is the age of the Earth. Model parameters such as $t_F$ are dates, whereas rock ages supplied to or returned by the software are ages.
 
 ## B. Algorithm
-- Repository overview: language, dependencies, license, and project layout
 
-- Architecture: main modules and how they map onto the equations in the Method section
+The core of CARD is written in Python (version 3.10 or later), and the CARDulator browser interface is written in TypeScript using the React library, with HTML and CSS for layout.
+The package is published on the Python Package Index and is installable with `pip install card-model`; the source code, documentation, and issue tracker are hosted on GitHub.
+Age conversion and deterministic calibration need only the Python standard library.
+The statistical and graphical layers use widely available open-source scientific libraries: NumPy and SciPy for numerical computation, the emcee ensemble sampler for MCMC, h5py for storing sampled chains, Matplotlib and corner for figures, and PyYAML for reading run configurations.
+Each is loaded only when a feature that needs it is first used.
+The Python dependencies are distributed under permissive licenses (BSD, MIT, or similar), and none place conditions on how CARD itself may be used.
 
-- Interface: command line, Python API, configuration files
+CARD is released under the Apache License, Version 2.0, a permissive open-source license.
+In practice, anyone may use, copy, modify, and redistribute the software, in original or modified form and for any purpose, including commercial use and incorporation into other software, without paying fees or asking permission.
+The main conditions are that redistributed copies keep the copyright and license notices, and that modified files state that they have been changed.
+Unlike "copyleft" licenses such as the GNU General Public License, the Apache License does not require derivative works to be released as open source.
+It also grants users a license to any patents that contributors hold on their contributions, which is revoked for anyone who sues claiming that the software infringes a patent.
+It grants no right to use the project's name or trademarks, and the software is provided "as is", without warranty or liability.
+Researchers who use CARD in published work are asked to cite it using the citation metadata provided in the repository.
 
-- Performance considerations: vectorization, parallelism, GPU or memory strategy
-
-- Testing and continuous integration: unit tests, regression tests, test coverage
-
-- Pseudocode of the core algorithm
-
-- Numerical considerations (stability, conditioning, convergence criteria)
-
+CARD offers three principal ways to use it, all built on the same package so that they give identical results.
+The Python interface (Section IV.D.a) gives direct access to the models, calibration routines, sampler, and plotting functions through Python scripts and Jupyter notebooks. 
+This is the most flexible option, including the ability to define new forms of $\lambda(t)$.
+The command-line interface (Section IV.D.b) runs a complete calibration described in a YAML or JSON configuration file, so that an analysis can be repeated and shared without additional programming required.
+However, this method does require that the user is familiar with running command-line programs in a terminal. 
+The CARDulator web application (Section IV.D.c) is the easiest and most limited method of running the package. 
+CARDulator is a web application, letting users explore models interactively without installing Python or using a terminal.
+Section IV.H lists the websites and URLs for the Github repository, online documention, and CARDulator app, as well as the Creation Research Laboratory Github organization. 
 
 ### a. Forward Problem
 
@@ -476,6 +474,7 @@ $$
 T(\tau) = \int_{A_E - \tau}^{A_E} \lambda(t)\, dt .
 $$ {#eq-forward}
 
+where $A_E$ is the age of the Earth (in years before present). 
 Every segment of @eq-general-model is either constant or a decaying exponential, so @eq-forward can be evaluated piecewise in closed form. 
 For a sub-interval $[a,b]$ of a segment with initial rate $\lambda_X$, decay constant $k_X$, and start date $t_X$, the contribution is
 
@@ -483,20 +482,20 @@ $$
 I = (\lambda_X - 1)\, e^{-k_X (a - t_X)}\, \frac{1 - e^{-k_X (b-a)}}{k_X} + (b - a) .
 $$ {#eq-segment}
 
-where the $a$ and $b$ terms are related to the integration limits for the interval. 
+where the $a$ and $b$ terms are related to the integration limits for the interval (see @eq-general-model). 
 A series expansion is used when $k_X(b-a)$ is very small, which avoids loss of precision and division by zero. 
-Closed-form integration handles the discontinuity at the onset of the Flood exactly.
 
 ### b. Inverse Problem
 
-Finding the young-earth age that corresponds to a given secular age requires solving $T(\tau) = t_sec$. Because $\lambda(t) \ge 1$, $T(\tau)$ is continuous and strictly increasing, so each attainable secular age has a unique solution on $[0, A_E]$ [@mogk2023]. 
+Finding the young-earth age that corresponds to a given secular age requires solving $T(\tau) = t_{sec}$. Because $\lambda(t) \ge 1$, $T(\tau)$ is continuous and strictly increasing, so each attainable secular age has a unique solution on $[0, A_E]$ [@mogk2023]. 
 The software uses Brent's bracketed root-finding method [@brent1973] to find the solution, which needs no initial guess. 
 
 ### c. Exact Calibration
 
 When the number of matched date pairs equals the number of unknown parameters, the parameters are obtained by root finding. 
 Assuming no acceleration during Creation week and that the acceleration rate is continuous across the Flood/post-Flood boundary, three pairs determine the three remaining free parameters $\lambda_F$, $k_F$, and $k_{PF}$. 
-Let $T_1$, $T_2$, and $T_3$ be the secular ages assigned to the onset of the Flood, the end of the Flood, and the end of the Ice Age, and let $n = t_{F2} - t_F$ be the duration of the Flood. 
+Let $T_1$, $T_2$, and $T_3$ be the secular ages assigned to the onset of the Flood, the end of the Flood, and the end of the Ice Age as an example, and let $n = t_{F2} - t_F$ be the duration of the Flood. 
+We will discuss what dates should be chosen for the three matched date pairs in Section G. 
 The system separates into three steps.
 
 1. The ages $T_2$ and $T_3$ depend only on the post-Flood segment. They are solved for $\lambda_{F2}$ and $k_{PF}$ using two nested one-dimensional root searches.
@@ -507,9 +506,8 @@ $$ {#eq-inflood}
 3. Continuity of the decay rate then gives $\lambda_F = 1 + (\lambda_{F2} - 1)\, e^{k_F n}$.
 
 Every search is bracketed, and mutually inconsistent date pairs produce an explicit error rather than a spurious solution.
-A two-pair solution for $\lambda_F$ and $k_{PF}$, with $k_F$ fixed, is also provided. 
-Note that with three independent constraints and three unknowns, the solution is both unique and exact; however, the solution is dependent on the reliablity of the constraints, in particular the young-age ages that are assumed to be known.
-Uncertainty in the young-age ages can be handled via a Monte Carlo approach, which is discussed in the next section.
+Note that with three independent constraints and three unknowns, the solution is both unique and exact; however, the solution is dependent on the reliablity of the constraints, in particular the young-earth ages that are assumed to be known.
+Uncertainty in the young-earth ages can be handled via a Monte Carlo approach, which is discussed in the next section.
 
 ### d. Least-Squares Calibration
 
@@ -539,14 +537,16 @@ As a check, when $N = p$ the least-squares solution reproduces the exact solutio
 
 ### e. Bayesian Calibration
 
-To propagate uncertainty in the assigned secular ages, or to use more constraints than unknowns, the package samples the posterior distribution of the free parameters with the affine-invariant ensemble sampler [@goodman2010] implemented in *emcee* [@foremanmackey2013]. 
-With independent Gaussian priors and Gaussian errors on the secular ages, the log-posterior is, to within a constant,
+To propagate uncertainty in the matched-date pairs, or to use more constraints than unknowns, the package samples the posterior distribution of the free parameters with the affine-invariant ensemble sampler [@goodman2010] implemented in *emcee* [@foremanmackey2013]. 
+With independent Gaussian priors and Gaussian errors, the log-posterior is, to within a constant,
 
 $$
-\ln p(\boldsymbol{\theta} \mid \mathbf{T}) = -\frac{1}{2} \sum_j \left( \frac{\theta_j - \mu_j}{s_j} \right)^2 - \frac{1}{2} \sum_i \left( \frac{T_i - T(\tau_i; \boldsymbol{\theta})}{\sigma_i} \right)^2 ,
+\ln p(\boldsymbol{\theta} \mid \mathbf{T}) = -\frac{1}{2} \sum_j \left( \frac{\theta_j - \mu_j}{s_j} \right)^2 - \frac{1}{2} \sum_i \left( \frac{\tau_i - \tau(T_i; \boldsymbol{\theta})}{\sigma_i} \right)^2 ,
 $$ {#eq-logpost}
 
-where $\mu_j$ and $s_j$ are the prior mean and standard deviation of parameter $\theta_j$, and $T_i$ and $\sigma_i$ are the secular age and uncertainty assigned to the young-earth age $\tau_i$. Parameters that span orders of magnitude, such as $\lambda_F$ and $k_{PF}$, are sampled in $\log_{10}$, and the others, including $k_F$, are sampled linearly. 
+where $\mu_j$ and $s_j$ are the prior mean and standard deviation of parameter $\theta_j$. 
+Typically for age uncertainties the young-earth uncertainties will be larger, so we calculate misfit the young-earth age $\tau_i$, the predicted young-earth age $\tau(T_i,\boldsymbol{\theta})$ and uncertainty $\sigma_i$. 
+Parameters that span orders of magnitude, such as $\lambda_F$ and $k_{PF}$, are sampled in $\log_{10}$ space, and the others, including $k_F$, are sampled linearly. 
 Parameter sets outside the model domain (rates below background, negative decay constants, or misordered dates) are rejected.
 
 The posterior can be multimodal. 
@@ -558,11 +558,19 @@ With more constraints than free parameters, the posterior expresses how well the
 
 ## C. Package Structure and Main Modules
 
-The repository contains the installable package (`src/card/`), a test suite (`tests/`), user documentation (`docs/`), example scripts (`examples/`), and a browser application (`web/`). @tbl-modules summarizes the main modules. They form three layers. The core layer (`chronology`, `parameters`, `models`, and `calibrate`) defines the model and its exact solutions. The analysis layer (`inference`, `series`, and `plotting`) produces posterior samples, tabulated age curves, and figures. The interface layer (`config` and `cli`) describes and executes complete calibration runs. Modules are imported only when first used, so the numerical core does not load the sampling or plotting libraries.
+The repository contains the installable package (`src/card/`), which can be installed using `pip`, a test suite (`tests/`), user documentation (`docs/`), example scripts (`examples/`), and a browser application (`web/`). 
+@tbl-modules summarizes three main sets of modules.
+The core set (`chronology`, `parameters`, `models`, and `calibrate`) defines the framework and its calibrated solutions. 
+The analysis layer (`inference`, `series`, and `plotting`) produces MCMC distributions and results tables and figures. 
+The interface layer (`config` and `cli`) describes and executes calibration runs and provides user APIs. 
+Modules are imported only when first used, so the numerical core does not load the sampling or plotting libraries.
 
-The abstract class `DecayModel` defines the model interface. A new form of $\lambda(t)$ supplies the rate function and the locations of any discontinuities, and it inherits the forward and inverse age calculations, using numerical quadrature when no closed form is provided. `GeneralModel` implements @eq-general-model, and `ConstantDecayModel` provides the constant-rate reference case. The exact calibration routines, run configurations, and browser application are currently specific to `GeneralModel`.
+The abstract class `DecayModel` defines the model interface. 
+A given form of $\lambda(t)$ supplies the rate function and the locations of any discontinuities, and it inherits the forward and inverse age calculations, using numerical quadrature when no closed form is available. 
+`GeneralModel` implements @eq-general-model, and `ConstantDecayModel` provides the constant-rate reference case. 
+The exact calibration routines, run configurations, and browser application are currently specific to `GeneralModel`.
 
-## D. Programming Interface and User Interfaces
+## D. APIs and User Interfaces
 
 ### a. Python Interface
 
@@ -607,27 +615,30 @@ With the default settings (32 walkers, 5,000 burn-in steps, and 20,000 sampling 
 ### c. Web Application
 
 A browser application, CARDulator, provides interactive access without a local Python installation. 
-It runs the same package through Pyodide, a build of the Python interpreter for the browser, so the model is not reimplemented in a second language. Users can select preset chronologies and stratigraphic boundaries, adjust parameters, convert ages, view the age curve, decay-rate history, and geologic column, and download the tabulated results. Precomputed tables allow the presets to display immediately, with interpolated values marked as approximate, while the interpreter is loaded only when needed.
+It runs the same package through Pyodide, a build of the Python interpreter for the browser. 
+Users can select preset chronologies and stratigraphic boundaries, adjust parameters, convert ages, view the age curve, decay-rate history, and geologic column, and download the tabulated results. 
+Precomputed tables allow the presets to display immediately, with interpolated values marked as approximate, while the interpreter is loaded only when needed.
 
 ## E. Verification and Reproducibility
 
 Automated tests check agreement between the forward and inverse calculations, monotonicity of the age relationship, input validation, recovery of recorded calibration solutions, and agreement of the root finder with the corresponding SciPy routine. 
-A shortened sampling run exercises the full path from configuration file to figures, and the code examples in the documentation are executed as tests. The suite runs automatically on Linux and macOS for Python 3.10 through 3.14. 
+A shortened sampling run exercises the full path from configuration file to figures, and the code examples in the documentation are executed as tests. 
+The test suite runs automatically on Linux and macOS for Python 3.10 through 3.14. 
 Random-number seeds can be specified for sampling runs, and the dates, figures, and calibrated values in this paper are generated by calling the package directly.
 
 # F. EXAMPLE MODELS AND RESULTS
 
-To illustrate the use of the CARD package and approach we have proposed in this study, we will consider several example cases.
-As there are many possible choices for the various parameters and date pairs, we will restrict ourselves to three examples that illustrate various types of constraints and assumptions.
+To illustrate the use of the CARD package and the age calibration framework we have proposed in this study, we will consider several example cases.
+As there are many possible choices for the matched date pairs, we will restrict ourselves to two examples that illustrate various types of constraints and assumptions.
 We encourage readers to access the web app and code, and explore other examples and assumptions that may be of interest to them. 
 
 ### a. Example 1: Masoretic chronology, Flood ends at the K-Pg boundary, Ice Age ends at 2560 YBP
 
-This example combination of parameters is available in the CARDulator web app and uses the same set of three matched date pairs as the corresponding example in Section III.C.
-Figure @fig-age-curve shows the forward age curve under the calibrated flood-only model for this example.
+This example combination of parameters is available in the CARDulator web app and uses the same set of three matched date pairs as the corresponding example in Section III.C. 
+@fig-age-curve shows the forward age curve under the calibrated flood-only model for this example.
 In this example, $\lambda(t)$ instantaneously peaks at the start of the Flood at roughly ~4.5 billion times the background decay rate, and then decays in roughly a linear fashion (exponential decay parameter is ~9.6 years$^{-1}$) down to ~320,000 times the background rate at the end of the Flood. 
-After the Flood, the rate reaches 1% of the background rate at about 3600 years after the Flood, or about 1200 A.D.
-Table @tbl-example-1 shows the length of time of each geologic epoch for this example. 
+After the Flood, the rate continues to decrease exponentially and reaches 1% of the background rate at about 3600 years after the Flood, or about 1200 A.D.
+@tbl-example-1 shows the length of time of each geologic epoch for this example. 
 In this example, due to much higher acceleration of the decay rates very early on in the Flood compared to the later stages, the entire Paleozoic takes only ~36 days, while the Cretaceous alone is nearly 300 days. 
 These drastically different timescales have significant implications for the rates of sedimentation, erosion, and other geologic processes during the Flood year.
 
@@ -636,8 +647,8 @@ These drastically different timescales have significant implications for the rat
 This example combination of parameters is available in the CARDulator web app and uses the same set of three matched date pairs as the corresponding example in Section III.C.
 Figure @fig-age-curve-Septuagint shows the forward age curve under the calibrated flood-only model for this example.
 In this example, $\lambda(t)$ instantaneously peaks at the start of the Flood at roughly ~7 billion times the background decay rate, and then decays in roughly a linear fashion (exponential decay parameter is ~13 years$^{-1}$) down to ~13,000 times the background rate at the end of the Flood. 
-After the Flood, the rate reaches 1% of the background rate at 2730 years after the Flood, or about 594 B.C.
-Table @tbl-example-2 shows the length of time of each geologic epoch for this example. 
+After the Flood, the rate continues to decrease until it reaches 1% of the background rate at 2730 years after the Flood, or about 594 B.C.
+@tbl-example-2 shows the length of time of each geologic epoch for this example. 
 In this example, the Paleozoic and Mesozoic are highly compressed relative to example 1 (total of 60 days for both), while the Miocene and Pliocene periods constitute the majority of the Flood year (274 days).
 
 
@@ -648,19 +659,14 @@ Poor choices for the matched date pairs may not result in a properly fitted mode
 An example is a matched date pair set during the historic time period when radiometric decay rates have fully returned to background levels; in this case, the constraint at best is an upper bound on the decay rate during the post-Flood period.
 Another example is three or more dates that are during the Flood year, in which case provides no constraints at all on the post-Flood period and hence does not constrian $k_{PF}$.
 As a result, we recommend that when specifying only three matched date pairs, that they be chosen to include both the start and end of the Flood and a date prior to the return of decay rates to the background rate, if possible. 
-This may seem overly restrictive, but provide the best constraints on the parameters in @eq-general-model.
+This provide the best constraints on the parameters in @eq-general-model.
 Other possibilities will have to be tested carefully, ideally with a Monte Carlo approach to explore the parameter space and find the full joint distribution on the parameters so that a single best-fit solution is not over-interpreted.
 
 ## H. Code and data availability
 
-- Repository: [URL], version [x.y.z], license [license]
-- Archived release: [Zenodo DOI]
-- Data: sources, access instructions, and any restrictions
-- Scripts to reproduce every figure and table in the paper
-- Reproducibility: pinned environments, containers, example notebooks, archived release with DOI
-
-The source code is available at <https://github.com/creation-research-laboratory/card-model>, and documentation is available at <https://creation-research-laboratory.github.io/card-model/>. 
-The results in this paper were produced with version [x.y.z] (archived at [DOI]). 
+The source code is available at https://github.com/creation-research-laboratory/card-model, and documentation is available at https://creation-research-laboratory.github.io/card-model/.
+The CARDulator app can be found at https://creation-research-laboratory.github.io/card-model/app/. 
+The results in this paper were produced with version 1.0.0 (archived at [Zenodo DOI]). 
 The package requires Python 3.10 or later and depends on NumPy, SciPy, Matplotlib, emcee, corner, h5py, and PyYAML.
 
 
@@ -721,13 +727,7 @@ Statement of any conflicts of interest.
 ::: {#refs}
 :::
 
-# APPENDIX A: FULL PROOFS {.unnumbered}
-
-# APPENDIX B: ADDITIONAL DERIVATIONS {.unnumbered}
-
-# APPENDIX C: SUPPLEMENTARY FIGURES AND TABLES {.unnumbered}
-
-# APPENDIX D: HYPERPARAMETER SETTINGS FOR ALL EXPERIMENTS {.unnumbered}
+<!-- # APPENDIX A: HYPERPARAMETER SETTINGS FOR ALL EXPERIMENTS {.unnumbered} -->
 
 # FIGURE CAPTIONS {.unnumbered}
 
@@ -864,7 +864,7 @@ plt.show()
 | `Pleistocene` | ~2.6 million years | 1174 years |
 | `Holocene` | ~11,700 years | 2549 years |
 
-: {{< meta tbl-cap-modules >}} {#tbl-example-1}}. 
+: {{< meta tbl-cap-modules >}} {#tbl-example-1}
 
 
 | Geological Epoch | Secular Time Period | Example 2 Time period |
@@ -886,4 +886,4 @@ plt.show()
 | `Pleistocene` | ~2.6 million years | 1130 years |
 | `Holocene` | ~11,700 years  | 4193 years |
 
-: {{< meta tbl-cap-modules >}} {#tbl-example-2}}. 
+: {{< meta tbl-cap-modules >}} {#tbl-example-2}
