@@ -14,6 +14,7 @@
 
 import type { ModelSource, SourceKind } from "./ModelSource.js";
 import { interpolateLogLog, invertLogLog } from "./interpolate.js";
+import { mapIntervals, rateBins, trueAgeMapper, windowFor } from "./ranges.js";
 import {
   type Calibration,
   type CalibrationRequest,
@@ -21,7 +22,10 @@ import {
   type Constraint,
   type GeneralParams,
   type GeologicColumn,
+  type IntervalDataset,
+  type IntervalOptions,
   type LambdaSeries,
+  type MappedSeries,
   type Series,
   UnsupportedRequestError,
   hasOverrides,
@@ -336,6 +340,45 @@ export class PrecomputedSource implements ModelSource {
   /** ICS chart the column was built from, so the UI can cite and caveat it. */
   get icsSource(): PrecomputedData["ics"] {
     return this.data.ics;
+  }
+
+  /**
+   * Fossil ranges, mapped by interpolation on the preset's grid.
+   *
+   * The first method of this source that answers a question the generator
+   * did not bake in. It can, because a range's ends are two inverse ages and
+   * the grid is dense where the data is; it does not precompute them, because
+   * that would grow seventy files for numbers interpolation already gets
+   * right, and would send a bundled dataset down a different path from an
+   * uploaded one. The window and bins are the shared port in ranges.ts.
+   */
+  async intervals(
+    calibration: Calibration,
+    dataset: IntervalDataset,
+    { policy = "midpoint", extent = "data" }: IntervalOptions = {},
+  ): Promise<MappedSeries> {
+    const preset = this.presetFor(calibration);
+    const { true_age: trueAges, secular_age: secularAges } = preset.series;
+    const chronology = calibration.chronology;
+    // The calibration's anchors, read off the table at their own rows: the
+    // generator puts every constraint age on an exact row, so these are the
+    // model's values there rather than interpolations.
+    const anchors = [chronology.floodStartDate, chronology.floodEndDate]
+      .map((date) => chronology.ageOfEarth - date)
+      .map((age) => [interpolateLogLog(trueAges, secularAges, age), age] as const);
+    const trueAge = trueAgeMapper({
+      inverse: (secularAge) => invertLogLog(trueAges, secularAges, secularAge),
+      maxSecularAge: calibration.maxSecularAge,
+      anchors,
+    });
+    const intervals = mapIntervals(dataset.intervals, policy, trueAge);
+    return {
+      intervals,
+      window: windowFor(intervals, chronology, extent),
+      bins: rateBins(intervals, chronology),
+      policy,
+      exact: false,
+    };
   }
 
   async forwardAge(calibration: Calibration, trueAge: number): Promise<number> {

@@ -19,6 +19,8 @@ Layout::
     card.parameters  — ParamSpec metadata consumed by fitters, plots and GUIs
     card.models      — DecayModel, ConstantDecayModel, GeneralModel, params
     card.calibrate   — deterministic solves from matched date pairs
+    card.series      — calibrated time series and their CSV
+    card.ranges      — FAD/LAD ranges mapped, windowed and binned
     card.inference   — Bayesian fitting with emcee (HDF5 results)
     card.plotting    — figure generation (matplotlib)
 
@@ -84,6 +86,19 @@ _EXPORTS = {
     "sample_ages": "card.series",
     "series_rows": "card.series",
     "to_csv": "card.series",
+    # fossil ranges (or any labelled secular-age intervals)
+    "Interval": "card.ranges",
+    "IntervalDataset": "card.ranges",
+    "MappedInterval": "card.ranges",
+    "RateBin": "card.ranges",
+    "Window": "card.ranges",
+    "load_dataset": "card.ranges",
+    "map_intervals": "card.ranges",
+    "parse_csv": "card.ranges",
+    "parse_dataset": "card.ranges",
+    "rate_bins": "card.ranges",
+    "suggest_scale": "card.ranges",
+    "window_for": "card.ranges",
     "solve_flood_only": "card.calibrate",
     "solve_lambda_F": "card.calibrate",
     # plotting (matplotlib)
@@ -141,6 +156,20 @@ if TYPE_CHECKING:  # pragma: no cover
         sample_ages,
         series_rows,
         to_csv,
+    )
+    from .ranges import (
+        Interval,
+        IntervalDataset,
+        MappedInterval,
+        RateBin,
+        Window,
+        load_dataset,
+        map_intervals,
+        parse_csv,
+        parse_dataset,
+        rate_bins,
+        suggest_scale,
+        window_for,
     )
     from .config import (
         Constraint,

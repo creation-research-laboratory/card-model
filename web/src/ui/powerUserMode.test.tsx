@@ -6,6 +6,12 @@
  * precision caveat — a reader who asked for a denser view has not asked to be
  * told less about what the numbers mean, or to stop being warned.
  *
+ * One exception, at the author's request: around the fossil ranges
+ * (TaxonRangeChart, PostFloodRates, RatePanel, DatasetUpload) the mode also
+ * drops the notes and caveats. Errors, units and the ≈ marks stay there too,
+ * and those components' own tests hold that line; the downloaded CSV keeps
+ * the caveats in its header.
+ *
  * These render through the real `PreferencesProvider` with `localStorage`
  * pre-set, so each case also exercises the persistence path end to end.
  *

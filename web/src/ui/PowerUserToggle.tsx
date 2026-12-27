@@ -16,7 +16,8 @@ export function PowerUserToggle() {
       className="power-toggle"
       title={
         "Hides the explanatory text and tightens the layout. " +
-        "Warnings, errors and units are always shown."
+        "Errors and units are always shown, and so are warnings, " +
+        "except the fossil ranges' notes and caveats."
       }
     >
       <input

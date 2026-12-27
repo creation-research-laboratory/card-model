@@ -19,7 +19,10 @@ import type {
   Calibration,
   CalibrationRequest,
   GeologicColumn,
+  IntervalDataset,
+  IntervalOptions,
   LambdaSeries,
+  MappedSeries,
   Series,
 } from "./types.js";
 
@@ -76,6 +79,23 @@ export interface ModelSource {
    * rather than deriving them from its curve.
    */
   geologicColumn(calibration: Calibration): Promise<GeologicColumn>;
+
+  /**
+   * A dataset of secular-age intervals -- fossil ranges -- in young-earth
+   * time: mapped under a range policy, windowed to where the data is, and
+   * binned into origination and extinction counts.
+   *
+   * A dataset is not part of the `CalibrationRequest`, so it never makes a
+   * request non-preset: an uploaded file is answered by whichever source is
+   * current, and must not force a Pyodide boot. The precomputed source
+   * interpolates the mapping on the preset's grid (`exact: false`, accurate
+   * to `PRECOMPUTED_RANGE_ACCURACY`); the live one asks `card.ranges`.
+   */
+  intervals(
+    calibration: Calibration,
+    dataset: IntervalDataset,
+    options?: IntervalOptions,
+  ): Promise<MappedSeries>;
 
   /** Apparent secular age for a true age. Both AGEs. */
   forwardAge(calibration: Calibration, trueAge: number): Promise<number>;

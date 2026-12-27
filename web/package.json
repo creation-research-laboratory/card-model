@@ -7,6 +7,7 @@
   "scripts": {
     "precomputed": "python3 tools/generate_precomputed.py",
     "precomputed:check": "python3 tools/generate_precomputed.py --check",
+    "datasets:check": "python3 tools/fetch_pbdb.py --check",
     "wheel": "bash tools/build_wheel.sh",
     "vendor": "node tools/vendor-pyodide.mjs",
     "setup": "npm run wheel && npm run vendor && npm run precomputed",

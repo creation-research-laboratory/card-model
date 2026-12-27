@@ -1,0 +1,46 @@
+{
+  "$comment": [
+    "Fossil datasets fetched from the Paleobiology Database by",
+    "tools/fetch_pbdb.py, one entry per bundled file. See fossil_series_plan.md",
+    "section 2 for why each clade is here and section 3 for the format.",
+    "",
+    "Each clade is identified by taxon id, never by name. PBDB holds homonyms,",
+    "and a name query for Proboscidea returns a hemipteran group with more",
+    "occurrences than the mammal order. `taxon_name` and `class` are checked",
+    "against what the id resolves to, so a mistyped id fails instead of",
+    "silently fetching a different clade.",
+    "",
+    "`rank` is the rank of the rows; `group_rank` the higher rank they are",
+    "grouped by. `clade_extinct` overrides PBDB's per-row extant flag. PBDB",
+    "flags several ammonoids as living, and Ammonoidea itself."
+  ],
+  "datasets": {
+    "proboscidea": {
+      "label": "Proboscidea",
+      "taxon_id": "txn:43230",
+      "taxon_name": "Proboscidea",
+      "class": "Mammalia",
+      "rank": "species",
+      "group_rank": "family",
+      "clade_extinct": false
+    },
+    "testudines": {
+      "label": "Testudines",
+      "taxon_id": "txn:56475",
+      "taxon_name": "Testudines",
+      "class": "Reptilia",
+      "rank": "species",
+      "group_rank": "family",
+      "clade_extinct": false
+    },
+    "ammonoidea": {
+      "label": "Ammonoidea",
+      "taxon_id": "txn:14505",
+      "taxon_name": "Ammonoidea",
+      "class": "Cephalopoda",
+      "rank": "genus",
+      "group_rank": "order",
+      "clade_extinct": true
+    }
+  }
+}
