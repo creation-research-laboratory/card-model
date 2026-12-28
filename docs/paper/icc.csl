@@ -52,7 +52,7 @@
   </macro>
   <macro name="editors">
     <names variable="editor">
-      <name and="text" delimiter=", " delimiter-precedes-last="always" initialize-with="." initialize="true"/>
+      <name and="text" delimiter=", " delimiter-precedes-last="contextual" initialize-with="." initialize="true"/>
       <label form="short" prefix=" "/>
     </names>
   </macro>
@@ -76,7 +76,7 @@
     </choose>
   </macro>
 
-  <citation et-al-min="3" et-al-use-first="1" disambiguate-add-year-suffix="true" collapse="year-suffix">
+  <citation et-al-min="3" et-al-use-first="1" disambiguate-add-year-suffix="true" collapse="year-suffix" year-suffix-delimiter=", " after-collapse-delimiter="; ">
     <sort>
       <key macro="author-intext"/>
       <key macro="year"/>
@@ -117,7 +117,7 @@
             <text variable="note" prefix="[" suffix="]"/>
           </if>
           <else-if type="chapter paper-conference" match="any">
-            <!-- Chapter title. In E. Editor (editors), Book Title, pp. x-y. Place: Publisher. -->
+            <!-- Chapter title. In E. Editor (editors), Book Title, vol. n, pp. x-y. Place: Publisher. -->
             <text variable="title"/>
             <group delimiter=", ">
               <group delimiter=" ">
@@ -125,6 +125,7 @@
                 <text macro="editors"/>
               </group>
               <text variable="container-title" font-style="italic" text-case="title"/>
+              <text variable="volume" prefix="vol. "/>
               <text variable="page" prefix="pp. "/>
             </group>
             <group delimiter=": ">
