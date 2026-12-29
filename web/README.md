@@ -173,14 +173,14 @@ k_F 9.56, k_PF 4.83e-3 — the small differences are its 540 Ma / 11.5 kyr ancho
 against the 541 Ma / 11.7 ka used here, which are the paper's.
 
 > **Chronology caveat.** The Masoretic entry follows the package default, where
-> `ice_age_end_date` is a DATE and the Ice Age ends at 2556 BP — 1,843 years
-> after the Flood. That is the paper's published reading (§IV.A), not a slip,
-> and §II.C argues for it: the Pleistocene's apparent millions of years need
-> the rate still above background well into the historic period. It is far
-> later than the creationist literature puts the Ice Age, which is why the
-> offset selector exists. The Septuagint entry is provisional: the Flood at
-> 5324 BP is the author's figure but `age_of_earth` is still a placeholder,
-> so the two are **not on the same footing** until Rick confirms them.
+> `ice_age_end_date` is a DATE and the Ice Age ends at 2556 BP — **1,843 years
+> after the Flood**, far later than the creationist literature puts it, and
+> under query by the author. The paper prints it, but took it from here; see
+> item 4 of [OPEN_ITEMS.md](OPEN_ITEMS.md) before relying on any Masoretic
+> figure. The Ice Age offset selector is the way around it in the meantime.
+> The Septuagint entry is provisional too: the Flood at 5324 BP is the
+> author's figure but `age_of_earth` is still a placeholder, so the two are
+> **not on the same footing** until Rick confirms them.
 
 ## Presets are data
 
