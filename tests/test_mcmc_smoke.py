@@ -25,7 +25,7 @@ from card.cli import main
 
 SMOKE_CONFIG = {
     "chronology": {"age_of_earth": 6056.0, "flood_start_date": 1656.0,
-                   "flood_end_date": 1657.0, "ice_age_end_date": 3500.0},
+                   "flood_end_date": 1657.0, "ice_age_end_date": 2556.0},
     "constraints": [
         {"young_age": "flood_start_age", "secular_age": 541.0e6,
          "uncertainty": 1.0e7, "label": "Precambrian-Cambrian boundary"},
@@ -91,7 +91,7 @@ def test_chain_lands_near_the_deterministic_solution(tmp_path, config_path):
     out = fit(config_path, tmp_path / "run")
     results = load_results(str(out / "chain.h5"))
     truth = solve_flood_only(flood_age=4400.0, flood_secular_age=541e6,
-                             second_age=2556.0, second_secular_age=11700.0)
+                             second_age=3500.0, second_secular_age=11700.0)
 
     assert len(results["stuck_walkers"]) == 0, (
         "walkers fell into the far local maximum; the chain is not sampling "
@@ -193,7 +193,7 @@ def test_calibrate_solves_the_same_config(capsys, config_path):
     assert main(["calibrate", config_path]) == 0
     printed = capsys.readouterr().out
     truth = solve_flood_only(flood_age=4400.0, flood_secular_age=541e6,
-                             second_age=2556.0, second_secular_age=11700.0)
+                             second_age=3500.0, second_secular_age=11700.0)
     assert f"{truth.lambda_F:.6g}" in printed
     assert "Precambrian-Cambrian boundary" in printed
 
@@ -211,16 +211,22 @@ def test_calibrate_needs_as_many_pairs_as_free_parameters(capsys, tmp_path):
 # Any number of pairs: least squares, from a table
 # ----------------------------------------------------------------------------
 
-#: Five pairs for three rates.  The two extra rows sit about half a sigma off
-#: what the exact three-pair solution predicts at their AGEs (40.9 Myr at 4300
-#: YBP, 0.86 Myr at 3500), so the fit is a real trade-off, but a well-posed
+#: Five pairs for three rates.  The two extra rows sit well under a sigma off
+#: what the exact three-pair solution predicts at their AGEs (41.2 Myr at 4352
+#: YBP, 0.84 Myr at 3964), so the fit is a real trade-off, but a well-posed
 #: one with chi^2 of order one.
+#:
+#: Both AGEs moved on 2026-12-28 with the Ice Age end date correction.  The
+#: post-Flood relaxation is now twice as fast, so a given apparent age is
+#: reached decades to centuries earlier; at the old AGEs these rows missed by
+#: 1.1 and 122 sigma.  The second row is the sensitive one -- the curve is
+#: steep enough there that a single year moves it half a sigma.
 PAIRS_TABLE = """\
 young_age,secular_age,uncertainty,label
 flood_start_age,540e6,1e7,Precambrian-Cambrian boundary
 flood_end_age,66e6,1e5,Cretaceous-Paleogene boundary
-4300,41.5e6,1e6,a century after the Flood
-3500,8.5e5,2e4,
+4352,41.5e6,1e6,a century after the Flood
+3964,8.5e5,2e4,
 ice_age_end_age,11500,30,end of the Ice Age
 """
 

@@ -18,6 +18,7 @@ from card import DEFAULT_CHRONOLOGY, Chronology
 from card import (
     AGE_OF_EARTH,
     FLOOD_AGE,
+    FLOOD_END_AGE,
     FLOOD_END_DATE,
     FLOOD_START_AGE,
     FLOOD_START_DATE,
@@ -41,12 +42,21 @@ def test_date_and_age_are_complementary(date, age):
 
 
 def test_ice_age_constants_have_the_expected_orientation():
-    """Guards the specific mix-up that caused the stale MCMC fit: the DATE is
-    the larger number (3500 years after Creation), the AGE the smaller one
-    (2556 years before present)."""
-    assert ICE_AGE_END_DATE == 3500
-    assert ICE_AGE_END_AGE == 2556
-    assert ICE_AGE_END_DATE > ICE_AGE_END_AGE
+    """Guards the mix-up this chronology has twice been bitten by.
+
+    3500 is the author's figure and it is an AGE: the Ice Age ends 3500 years
+    BEFORE PRESENT.  The DATE is therefore 2556, the smaller number, and the
+    Ice Age ends 899 years after the Flood.  Carrying 3500 as the date instead
+    -- the error corrected on 2026-12-28 -- put it 1,843 years after the Flood,
+    which is the orientation this test exists to catch.
+
+    Note the ordering is the opposite of the Flood's: an event in the second
+    half of the chronology has a DATE larger than its AGE, one in the first
+    half the reverse, and the Ice Age sits just past the midpoint of 3028."""
+    assert ICE_AGE_END_AGE == 3500
+    assert ICE_AGE_END_DATE == 2556
+    assert ICE_AGE_END_AGE > ICE_AGE_END_DATE
+    assert FLOOD_END_AGE - ICE_AGE_END_AGE == 899
 
 
 def test_flood_constants_have_the_expected_orientation():

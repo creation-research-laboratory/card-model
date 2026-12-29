@@ -25,7 +25,10 @@ chronology:
   age_of_earth: 6056
   flood_start_date: 1656
   flood_end_date: 1657
-  ice_age_end_date: 3500
+  # A DATE, so the Ice Age ends 6056 - 2556 = 3500 years before present, 899
+  # years after the Flood.  Writing 3500 here would mean 2556 BP, which is the
+  # error corrected on 2026-12-28; see card/chronology.py.
+  ice_age_end_date: 2556
 
 constraints:                          # three pairs, three unknown rates
   - young_age: flood_start_age        # 4400 YBP under the chronology above
@@ -36,7 +39,7 @@ constraints:                          # three pairs, three unknown rates
     secular_age: 66.0e6
     uncertainty: 1.0e5
     label: Cretaceous-Paleogene boundary
-  - young_age: ice_age_end_age        # 2556 YBP
+  - young_age: ice_age_end_age        # 3500 YBP
     secular_age: 11500.0
     uncertainty: 30.0
     label: end of the Ice Age
@@ -128,9 +131,9 @@ Cells may use chronology names, as anywhere else in a config; blank lines and
 reads the same tables with [`load_pairs_table`](api/config.md).
 
 The repository has a worked example in `examples/`: `ice_age_pairs.csv` adds
-the start of the Ice Age (3700 YBP, matched to the base of the Pleistocene at
+the start of the Ice Age (4059 YBP, matched to the base of the Pleistocene at
 2.58 Myr) to the shipped three pairs, and `ice_age_pairs.yaml` is a run config
-that reads it. The three-pair solution misses the new pair by 1.6 sigma, so
+that reads it. The three-pair solution misses the new pair by 2.0 sigma, so
 `card calibrate examples/ice_age_pairs.yaml` fits all four by least squares.
 
 `card fit` samples however many pairs you give it. `card calibrate` picks a
@@ -366,7 +369,7 @@ print(f"stopped early: {results['stopped_early']}, "
 
 ```text
 
-sampling  33.3% acceptance 0.67
+sampling  33.3% acceptance 0.68
 sampling  66.7% acceptance 0.68
 sampling 100.0% acceptance 0.69
 stopped early: False, steps: 60

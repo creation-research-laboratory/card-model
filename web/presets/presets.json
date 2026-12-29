@@ -43,14 +43,19 @@
       "label": "Masoretic",
       "note": [
         "The package default (card.chronology.DEFAULT_CHRONOLOGY). ice_age_end_date",
-        "is a DATE -- years after Creation -- so the Ice Age ends at 2556 BP. The",
-        "Ice Age is not a calibration anchor in this structure; it is reported as a",
-        "prediction."
+        "is a DATE -- years after Creation -- so the Ice Age ends at 3500 BP, 899",
+        "years after the Flood.",
+        "",
+        "It read 3500 here until 2026-12-28, which is a DATE of 3500 and so an AGE",
+        "of 2556 BP: 1,843 years after the Flood, later than any young-earth",
+        "position and chosen by nobody. 3500 is the author's figure and it is an",
+        "AGE; the DATE that reproduces it is 2556. Confirmed with him before the",
+        "change."
       ],
       "provisional": false,
       "age_of_earth": 6056,
       "flood_start_date": 1656,
-      "ice_age_end_date": 3500,
+      "ice_age_end_date": 2556,
       "flood_end_date": 1657.0
     },
     "septuagint": {
@@ -175,10 +180,14 @@
       "reader is actually reasoning about and it means the same thing in every",
       "chronology.",
       "",
-      "`default` is each chronology's own ice_age_end_date, kept so the shipped",
-      "calibration is unchanged: 1843 yr for Masoretic, 1123 for Septuagint.",
-      "Both are well outside the listed offsets, which is worth knowing before",
-      "reading across them."
+      "`default` is each chronology's own ice_age_end_date: 899 yr for",
+      "Masoretic, 1123 for Septuagint. Masoretic's sits inside the listed",
+      "offsets, between 700 and 1000; the Septuagint's is just outside, which",
+      "is worth knowing before reading across them.",
+      "",
+      "Masoretic's was 1843 yr until 2026-12-28, when the chronology's",
+      "ice_age_end_date was corrected from 3500 to 2556 -- see the note on that",
+      "entry. The listed offsets are unchanged."
     ],
     "default": "default",
     "years_after_flood": [

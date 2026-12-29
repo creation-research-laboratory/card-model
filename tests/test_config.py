@@ -95,7 +95,7 @@ def test_bundled_example_config_loads(tmp_path):
     config = load_config(str(path))
     assert config.chronology == Chronology()
     # Three pairs: the Flood's onset, its end one year later, and the Ice Age.
-    assert [c.young_age for c in config.constraints] == [4400.0, 4399.0, 2556.0]
+    assert [c.young_age for c in config.constraints] == [4400.0, 4399.0, 3500.0]
     # k_F is what the third pair buys, so the shipped config must not pin it.
     assert "k_F" not in config.fixed_params
     assert config.sampler.seed is not None       # must be reproducible
@@ -249,7 +249,7 @@ def test_calibrate_keyword_starts_at_the_exact_solution():
         dict(MINIMAL, sampler={"initial_guess": "calibrate"}))
     guess = config.initial_guess_for(config.build_fitter())
 
-    truth = solve_flood_only(4400.0, 540e6, 2556.0, 11500.0)
+    truth = solve_flood_only(4400.0, 540e6, 3500.0, 11500.0)
     assert guess == pytest.approx([np.log10(truth.lambda_F),
                                    np.log10(truth.k_PF)])
 
@@ -319,7 +319,7 @@ def test_a_pair_aimed_elsewhere_is_calibrated_where_it_actually_is():
     assert config.calibration_method() == "least-squares"
     result = config.calibrate()
     direct = fit_least_squares([(4400.0, 540e6, 1e7), (4300.0, 3e6, 3e4),
-                                (2556.0, 11500.0, 30.0)])
+                                (3500.0, 11500.0, 30.0)])
     assert result.theta == pytest.approx(direct.theta, rel=1e-9)
     assert result.chi_squared < 1e-10
 
@@ -538,7 +538,7 @@ def test_two_pairs_still_solve_at_a_pinned_k_F():
 
     config = RunConfig.from_dict(MINIMAL)
     result = config.solve_exactly()
-    truth = solve_flood_only(4400.0, 540e6, 2556.0, 11500.0)
+    truth = solve_flood_only(4400.0, 540e6, 3500.0, 11500.0)
     assert result.lambda_F == pytest.approx(truth.lambda_F)
     assert result.k_F == 0.0
 
@@ -648,8 +648,12 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 def test_the_ice_age_example_table_is_fitted_by_least_squares():
     """`examples/ice_age_pairs.{csv,yaml}` -- the shipped three pairs plus the
     start of the Ice Age -- load, dispatch to least squares, and say what their
-    comments say: the fourth pair misses the three-pair solution by ~1.6 sigma
-    and barely moves it."""
+    comments say: the fourth pair misses the three-pair solution by ~2.0 sigma
+    and barely moves it.
+
+    Re-pinned 2026-12-28.  The start pair moved from 3700 to 4059 YBP with the
+    Ice Age end date correction; at 3700 it would have missed by 12.6 sigma and
+    left the Ice Age 200 years long."""
     from card.calibrate import solve_flood_rate
 
     config = load_config(EXAMPLES / "ice_age_pairs.yaml")
@@ -659,13 +663,13 @@ def test_the_ice_age_example_table_is_fitted_by_least_squares():
 
     fit = config.calibrate()
     assert fit.success and fit.dof == 1 and not fit.at_bounds
-    assert fit.chi_squared == pytest.approx(2.635, rel=1e-3)
-    assert fit.normalized_residuals[2] == pytest.approx(-1.62, abs=0.01)
+    assert fit.chi_squared == pytest.approx(3.9304, rel=1e-3)
+    assert fit.normalized_residuals[2] == pytest.approx(-1.98, abs=0.01)
     assert all(abs(z) < 0.05 for i, z in enumerate(fit.normalized_residuals)
                if i != 2)
 
     exact = solve_flood_rate(540e6, 66e6, 11500.0)
-    assert exact.model.forward_age(3700.0) == pytest.approx(2.255e6, rel=1e-3)
+    assert exact.model.forward_age(4059.0) == pytest.approx(2.183e6, rel=1e-3)
     for name in ("lambda_F", "k_F", "k_PF"):
         assert getattr(fit, name) == pytest.approx(getattr(exact, name),
                                                    rel=1e-3)

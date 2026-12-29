@@ -146,6 +146,7 @@ def test_the_calibration_solve_still_lands_on_its_recorded_values():
     model one.
     """
     result = solve_flood_only(FLOOD_AGE, 540.0e6, ICE_AGE_END_AGE, 11500.0)
-    assert result.lambda_F == pytest.approx(3.204548e6, rel=1e-5)
-    assert result.k_PF == pytest.approx(0.00596981, rel=1e-5)
+    # Re-pinned 2026-12-28 with the Ice Age end date correction.
+    assert result.lambda_F == pytest.approx(6.590488e6, rel=1e-5)
+    assert result.k_PF == pytest.approx(0.0123555, rel=1e-5)
     assert result.max_abs_residual < 1e-12

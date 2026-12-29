@@ -168,10 +168,14 @@ the present.
 !!! danger "This rule exists because it was once broken"
 
     `FLOOD_AGE` (years before present) and `ICE_AGE_END_AGE` (then years after
-    Creation) shared a suffix while meaning opposite things. A whole MCMC run
-    was fitted with the Ice Age at 3500 YBP instead of 2556, and nothing
-    complained. `tests/test_chronology.py` now pins the DATE + AGE = age of the
-    Earth relationships so a refactor cannot silently flip one.
+    Creation) shared a suffix while meaning opposite things, and nothing
+    complained. Renaming the field to `ice_age_end_date` fixed the convention
+    but kept the old numeral, which quietly moved the Ice Age from 3500 BP to
+    2556 BP — 1,843 years after the Flood instead of 899 — and stayed that way
+    for five months. Corrected 2026-12-28.
+    `tests/test_chronology.py` now pins the DATE + AGE = age of the Earth
+    relationships *and* the orientation of this particular pair, so neither
+    half of the mistake can recur silently.
 
 ## Chronology
 

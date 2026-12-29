@@ -20,7 +20,7 @@ same footing**:
 | `age_of_earth` | 6056 | **7500 — placeholder** |
 | `flood_start_date` | 1656 | 2176 |
 | Flood AGE | 4400 BP | 5324 BP *(the author's figure)* |
-| `ice_age_end_date` | 3500 → 2556 BP | 3300 → 4200 BP |
+| `ice_age_end_date` | 2556 → 3500 BP | 3300 → 4200 BP |
 | `provisional` | `false` | `true` |
 
 The Masoretic entry is the package default (`card.chronology.DEFAULT_CHRONOLOGY`)
@@ -35,10 +35,10 @@ set `provisional: false`. The UI already renders a warning notice while the flag
 is true, so nothing else needs changing.
 
 **Watch out for:** the DATE/AGE trap. `ice_age_end_date` counts years *after*
-Creation. The author's presentation quotes "3,500 years before present" for the
-Masoretic Ice Age; the package stores `3500` as a DATE, giving **2556 BP**, and
-[CLAUDE.md](../CLAUDE.md) records fitting at 3500 YBP rather than 2556 as a past
-bug. Same numeral, opposite convention. We deliberately use the DATE reading.
+Creation, and the author's figures are AGEs. The Masoretic entry got this
+wrong for five months — see item 4, which is closed but worth reading before
+touching either chronology's dates. The Septuagint entry stores `3300`, which
+is the author's 4200 BP converted, and has always been right.
 
 ---
 
@@ -83,7 +83,55 @@ correctly on whatever it is handed.
 
 ---
 
-## 4. The grid refinement window — fixed, and now load-bearing
+## 4. The Masoretic Ice Age date was wrong for five months — fixed
+
+**Status:** closed 2026-12-28, with the author's confirmation. Kept because the
+*mechanism* is still live and no test could have caught it.
+
+`Chronology.ice_age_end_date` shipped as `3500`. It is a DATE, so the Ice Age
+ended at **2556 BP — 1,843 years after the Flood**, later than any young-earth
+creationist position. Nobody chose that number.
+
+**What happened.** The author's matched pairs, recorded in `todo.md` on
+2026-07-11 and still pinned in `tests/test_characterization.py`, were
+`(4374, 3500)` and `(5324, 4200)` YBP — **874** and **1,124** years after the
+Flood. `solve_flood_only` still reproduces both λ_F and k from them to fourteen
+significant figures. On 2026-07-19 the `ICE_AGE_END_AGE` DATE/AGE ambiguity was
+resolved in favour of the DATE reading, which is the right convention; the
+value was not converted with it. 3500 as an AGE is 2556 as a DATE, and writing
+3500 moved the Ice Age 944 years later. The Septuagint entry stored `3300`,
+already converted from the author's 4200 BP, so it came through untouched —
+which is why 1,123 is still his original figure and 1,843 never was.
+
+**Why nothing failed.** The characterization suite passes `3500` as a literal
+rather than reading the constant. The docstring added that same day says so in
+as many words: the tests "were unaffected by that fix." A green suite was not
+evidence. It still is not — after this correction only sixteen tests failed,
+and most of the surface that moved was prose.
+
+**It reached the paper from here, not the other way round.** Until 2026-12-14
+every example in `docs/paper/CARD_model.qmd` ended the Ice Age at 4200 YBP,
+whatever the chronology. The rewrite that day headed the *Masoretic* example
+"Ice Age ends at 1123 years after the Flood" — the Septuagint offset, in a
+phrase the paper uses nowhere else and that exists as an option label in this
+app. On 2026-12-26 the bullets were replaced with the exact values this app
+emits. So the manuscript's 2556 YBP was never independent confirmation of it;
+the paper is annotated in place and its Example 1 figures all move.
+
+**What it cost.** k_PF roughly doubles, 0.00480 → 0.00996 at the app's anchors.
+Every Masoretic figure moved: the whole precomputed store, the package's
+headline solve, four doc pages of pinned output, and the paper's Table 3, where
+the post-Flood epochs roughly halve.
+
+**Still open, downstream:** `examples/ice_age_pairs.csv` had its Ice Age *start*
+pair moved from 3700 to 4059 YBP, because at 3700 the corrected model misses by
+12.6 sigma and the Ice Age would be 200 years long. 4059 is 340 years after the
+Flood, the paper's own §III.D figure, and misses by 2.0 sigma. **That one needs
+Rick's confirmation.**
+
+---
+
+## 5. The grid refinement window — fixed, and now load-bearing
 
 **Status:** closed. Kept for the measurement history.
 
@@ -106,7 +154,7 @@ before. Another dimension of presets should be accompanied by re-measuring it.
 
 ---
 
-## 5. The Phase 2 boot stall was never explained
+## 6. The Phase 2 boot stall was never explained
 
 **Status:** open, not reproduced since.
 
@@ -128,7 +176,7 @@ a go/no-go issue, and the fallback ladder is in `../frontend_plan.md` §14.
 
 ---
 
-## 6. Untested on real low-end hardware
+## 7. Untested on real low-end hardware
 
 **Status:** open.
 
@@ -139,7 +187,7 @@ Phase 2 brief, remains genuinely unmeasured.
 
 ---
 
-## 7. Housekeeping
+## 8. Housekeeping
 
 - **`experiment/two-part-flood-decay`** holds the plateau experiment
   (`experiments/two_part_flood.py`), committed but never pushed. Superseded by
@@ -183,7 +231,7 @@ Recorded so these do not get re-litigated:
 
 - **The model structure.** The authors confirmed the GitHub model now matches
   the presentation: an in-Flood relaxation at `k_F` handing over continuously to
-  a post-Flood one at `k_PF`. λ jumps only at `t_F`. Verified — 316,979 either
+  a post-Flood one at `k_PF`. λ jumps only at `t_F`. Verified — 657,555 either
   side of `t_F2`.
 - **Which pairs calibrate it.** Three: the pre-Flood contact at the onset, the
   post-Flood contact a year later, and the end of the Ice Age. Both the
