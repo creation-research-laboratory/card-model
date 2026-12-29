@@ -160,23 +160,26 @@ Masoretic / K-Pg comes out at:
 
 | | |
 | --- | --- |
-| λ_F | 4.55e9 × background |
-| k_F (in Flood) | 9.571 /yr |
-| k_PF (after) | 0.00480 /yr |
-| λ at the Flood's end | 3.17e5 × — a 14,300× drop inside the year |
+| λ_F | 4.16e9 × background |
+| k_F (in Flood) | 8.752 /yr |
+| k_PF (after) | 0.00996 /yr |
+| λ at the Flood's end | 6.58e5 × — a 6,323× drop inside the year |
 
-The two rates differ by a factor of 2,000, which is exactly what a single `k`
+The two rates differ by a factor of 878, which is exactly what a single `k`
 could not express: pinning only the Flood year's two ends forced
 `k × 1 yr = ln(pre/post)`, so the relaxation was spent within a decade and the
-Cenozoic collapsed. `card`'s reference figures for the same solve are λ_F 4.53e9,
-k_F 9.56, k_PF 4.83e-3 — the small differences are its 540 Ma / 11.5 kyr anchors
+Cenozoic collapsed. `card`'s reference figures for the same solve are λ_F 4.14e9,
+k_F 8.74, k_PF 1.00e-2 — the small differences are its 540 Ma / 11.5 kyr anchors
 against the author's 541 Ma / 12 ka used here.
 
 > **Chronology caveat.** The Masoretic entry follows the package default, where
-> `ice_age_end_date` is a DATE and the Ice Age ends at 2556 BP. The Septuagint
-> entry is provisional: the Flood at 5324 BP is the author's figure but
-> `age_of_earth` is still a placeholder, so the two are **not on the same
-> footing** until Rick confirms them.
+> `ice_age_end_date` is a DATE of 2556 and the Ice Age therefore ends at
+> **3500 BP, 899 years after the Flood**. It read 3500 — and so 2556 BP, 1,843
+> years after the Flood — until 2026-12-28; see item 4 of
+> [OPEN_ITEMS.md](OPEN_ITEMS.md) for how that happened and why no test caught
+> it. The Septuagint entry is provisional: the Flood at 5324 BP is the author's
+> figure but `age_of_earth` is still a placeholder, so the two are **not on the
+> same footing** until Rick confirms them.
 
 ## Presets are data
 

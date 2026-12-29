@@ -38,7 +38,7 @@ two ends are two different anchors:
 | --- | --- | --- |
 | Flood onset | 4400 YBP | Precambrian-Cambrian, 541 Ma |
 | Flood end | 4399 YBP | K/Pg, 66 Ma |
-| End of the Ice Age | 2556 YBP | 11.5 kyr |
+| End of the Ice Age | 3500 YBP | 11.5 kyr |
 
 The middle row is what the older two-pair fit could not use. A Flood whose rate
 is *constant* across the year has no way to separate its two ends far enough
@@ -60,8 +60,8 @@ print(f"K/Pg would need             {541e6 - 66e6:13,.0f}")
 
 ```text
 Flood onset appears           541,000,000
-Flood end appears             537,788,981
-separation across the year      3,211,019
+Flood end appears             534,396,222
+separation across the year      6,603,778
 K/Pg would need               475,000,000
 ```
 
@@ -79,7 +79,7 @@ from card import solve_flood_rate
 result = solve_flood_rate(
     pre_flood_secular_age=541e6,   # Flood onset, 4400 YBP -> Precambrian-Cambrian
     post_flood_secular_age=66e6,   # Flood end,   4399 YBP -> K/Pg
-    ice_age_secular_age=11.5e3,    # Ice Age end, 2556 YBP
+    ice_age_secular_age=11.5e3,    # Ice Age end, 3500 YBP
 )
 
 print(f"lambda_F  = {result.lambda_F:.6g} x background   (peak, at the onset)")
@@ -90,11 +90,11 @@ print(f"largest relative residual: {result.max_abs_residual:.1e}")
 ```
 
 ```text
-lambda_F  = 4.54332e+09 x background   (peak, at the onset)
-k_F       = 9.56421 / year        (relaxation during the Flood)
-k_PF      = 0.00483253 / year     (relaxation after it)
-lambda_F2 = 318927 x background   (what is left at the end)
-largest relative residual: 6.7e-16
+lambda_F  = 4.15424e+09 x background   (peak, at the onset)
+k_F       = 8.74437 / year        (relaxation during the Flood)
+k_PF      = 0.010031 / year     (relaxation after it)
+lambda_F2 = 662005 x background   (what is left at the end)
+largest relative residual: 2.4e-15
 ```
 
 Read those numbers as a story about one year. The rate starts about
@@ -126,7 +126,7 @@ for label, age, target in anchors:
 ```text
 Flood onset    4400 YBP ->   541,000,000 (asked for   541,000,000)
 Flood end      4399 YBP ->    66,000,000 (asked for    66,000,000)
-Ice Age end    2556 YBP ->        11,500 (asked for        11,500)
+Ice Age end    3500 YBP ->        11,500 (asked for        11,500)
 ```
 
 Every residual is at machine precision, which is what "solved" rather than
@@ -208,9 +208,9 @@ pairs = [
     # young AGE, secular age, uncertainty, label
     (4400, 541e6,  1e7, "Precambrian-Cambrian"),
     (4399, 66e6,   1e5, "K/Pg"),
-    (4300, 41.5e6, 1e6, "a century after the Flood"),
-    (3500, 8.5e5,  2e4, "a later horizon"),
-    (2556, 11.5e3, 30,  "Ice Age end"),
+    (4350, 41.5e6, 1e6, "a half-century post-Flood"),
+    (3800, 1.7e5,  2e4, "a later horizon"),
+    (3500, 11.5e3, 30,  "Ice Age end"),
 ]
 fit = fit_least_squares(pairs)
 
@@ -223,15 +223,15 @@ for (_, _, _, label), z in zip(pairs, fit.normalized_residuals):
 ```
 
 ```text
-lambda_F = 4.543e+09  (+/- 0.01 in log10)
-k_F      = 9.564      (+/- 0.024)
-k_PF     = 0.004833   (+/- 0.00018 in log10)
-chi^2 = 0.60 on 2 degrees of freedom
+lambda_F = 4.154e+09  (+/- 0.01 in log10)
+k_F      = 8.744      (+/- 0.024)
+k_PF     = 0.01003    (+/- 0.00019 in log10)
+chi^2 = 1.30 on 2 degrees of freedom
   Precambrian-Cambrian       +0.00 sigma
-  K/Pg                       +0.02 sigma
-  a century after the Flood  -0.59 sigma
-  a later horizon            +0.50 sigma
-  Ice Age end                -0.03 sigma
+  K/Pg                       +0.07 sigma
+  a half-century post-Flood  -1.12 sigma
+  a later horizon            -0.20 sigma
+  Ice Age end                +0.01 sigma
 ```
 
 The tight pairs — the K/Pg boundary and the Ice Age, known to 0.15% and 0.3% —
@@ -380,9 +380,9 @@ for row in summary:
 ```
 
 ```text
- lambda_F: 4.54861e+09 [4.44775e+09, 4.65096e+09]
-      k_F: 9.56529 [9.54326, 9.58773]
-     k_PF: 0.00483262 [0.0048307, 0.00483448]
+ lambda_F: 4.14526e+09 [4.04954e+09, 4.24367e+09]
+      k_F: 8.74203 [8.71832, 8.76569]
+     k_PF: 0.010031 [0.0100267, 0.0100353]
 ```
 
 Use the `linear_*` keys whenever you feed a posterior back into a model. The

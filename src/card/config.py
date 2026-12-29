@@ -14,7 +14,7 @@ Example::
       age_of_earth: 6056
       flood_start_date: 1656
       flood_end_date: 1657      # a year-long Flood
-      ice_age_end_date: 3500
+      ice_age_end_date: 2556    # a DATE: the Ice Age ends 3500 years BP
 
     constraints:                # matched date pairs; young ages are AGEs
       - young_age: flood_start_age

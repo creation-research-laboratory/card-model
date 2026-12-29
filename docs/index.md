@@ -101,7 +101,7 @@ from card import solve_flood_rate
 result = solve_flood_rate(
     pre_flood_secular_age=541e6,    # Flood onset, 4400 YBP
     post_flood_secular_age=66e6,    # Flood end,   4399 YBP
-    ice_age_secular_age=11.5e3,     # Ice Age end, 2556 YBP
+    ice_age_secular_age=11.5e3,     # Ice Age end, 3500 YBP
 )
 print(f"lambda_F = {result.lambda_F:.4g}")
 print(f"k_F      = {result.k_F:.4g} / year   (during the Flood)")
@@ -109,9 +109,9 @@ print(f"k_PF     = {result.k_PF:.4g} / year  (after it)")
 ```
 
 ```text
-lambda_F = 4.543e+09
-k_F      = 9.564 / year   (during the Flood)
-k_PF     = 0.004833 / year  (after it)
+lambda_F = 4.154e+09
+k_F      = 8.744 / year   (during the Flood)
+k_PF     = 0.01003 / year  (after it)
 ```
 
 Every residual lands at machine precision. Two pairs still work when \(k_F\) is

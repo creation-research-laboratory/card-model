@@ -12,7 +12,7 @@ chronology:
   age_of_earth: 6056
   flood_start_date: 1656
   flood_end_date: 1657
-  ice_age_end_date: 3500
+  ice_age_end_date: 2556    # a DATE: the Ice Age ends 3500 years BP
 
 # Relative to this file.  Every row needs an uncertainty in a run config.
 constraints: ice_age_pairs.csv
