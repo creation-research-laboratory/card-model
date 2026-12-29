@@ -33,8 +33,8 @@
     },
     "ice_age_end": {
       "label": "End of the Ice Age",
-      "note": "Conventional Ice Age endpoint, matched to the chronology's Ice Age date. 12 ka is the author's figure; the package's own run config ships 11.5 kyr.",
-      "secular_age": 12000.0,
+      "note": "Conventional Ice Age endpoint (Pleistocene/Holocene), matched to the chronology's Ice Age date. 11.7 ka is the paper's figure, used throughout docs/paper/CARD_model.qmd and matching the Holocene base in data/ics-units.json. It replaced 12 ka, which came from the author's presentation notes and made the app miss the paper's published Examples 1 and 2. The package's own run config still ships 11.5 kyr -- see OPEN_ITEMS.md item 2.",
+      "secular_age": 11700.0,
       "uncertainty": 1000.0
     }
   },
