@@ -113,11 +113,11 @@ describe("environment", () => {
 describe("agreement with the Python package", () => {
   it("reproduces the pinned solve", async () => {
     const cal = await live.calibrate(preset("masoretic", "kpg"));
-    expect(cal.params.lambda_F / 4.54657e9 - 1).toBeCloseTo(0, 4);
+    expect(cal.params.lambda_F / 4.54464e9 - 1).toBeCloseTo(0, 4);
     // Two rates now, three orders of magnitude apart. Pinning both is the
     // point: swapping them would look plausible and be badly wrong.
-    expect(cal.params.k_F).toBeCloseTo(9.571, 2);
-    expect(cal.params.k_PF).toBeCloseTo(0.00480302, 7);
+    expect(cal.params.k_F).toBeCloseTo(9.567, 2);
+    expect(cal.params.k_PF).toBeCloseTo(0.00482053, 7);
     expect(cal.maxAbsResidual).toBeLessThan(1e-12);
     expect(cal.exact).toBe(true);
   });
@@ -322,8 +322,8 @@ describe("custom parameters — the thing only the live source can do", () => {
     const cal = await live.calibrate(request);
     expect(cal.params.lambda_F / 5.0e9 - 1).toBeCloseTo(0, 6);
     // Both rates still come from the solve; only what was overridden changed.
-    expect(cal.params.k_F).toBeCloseTo(9.571, 2);
-    expect(cal.params.k_PF).toBeCloseTo(0.00480302, 7);
+    expect(cal.params.k_F).toBeCloseTo(9.567, 2);
+    expect(cal.params.k_PF).toBeCloseTo(0.00482053, 7);
   });
 
   it("leaves the constraints undisturbed by Creation-week overrides", async () => {

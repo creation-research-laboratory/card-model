@@ -106,12 +106,12 @@ describe("generated data", () => {
 
   it("reproduces the values pinned from the Python package", async () => {
     const cal = await source.calibrate(preset("masoretic", "kpg"));
-    expect(cal.params.lambda_F / 4.54657e9 - 1).toBeCloseTo(0, 4);
+    expect(cal.params.lambda_F / 4.54464e9 - 1).toBeCloseTo(0, 4);
     // k_F relaxes *during* the Flood; k_PF after it. Both are pinned, because
     // the whole point of the three-pair solve is that they differ by three
     // orders of magnitude, and swapping them would look plausible.
-    expect(cal.params.k_F).toBeCloseTo(9.571, 2);
-    expect(cal.params.k_PF).toBeCloseTo(0.00480302, 7);
+    expect(cal.params.k_F).toBeCloseTo(9.567, 2);
+    expect(cal.params.k_PF).toBeCloseTo(0.00482053, 7);
   });
 
   it("gives the Flood a real length, because lambda relaxes across it", async () => {
@@ -131,7 +131,10 @@ describe("generated data", () => {
       const [onset, cease, ice] = p.constraints;
       expect(onset.secular_age).toBe(541e6);
       expect(cease.secular_age).toBe(data.boundaries[p.boundary].secular_age);
-      expect(ice.secular_age).toBe(12000);
+      // 11.7 ka, the Pleistocene/Holocene boundary: the figure
+      // docs/paper/CARD_model.qmd calibrates its Examples 1 and 2 on, and
+      // the one data/ics-units.json gives the Holocene base.
+      expect(ice.secular_age).toBe(11700);
       // The first two are the Flood year's ends; the third is millennia later.
       expect(onset.true_age - cease.true_age).toBeCloseTo(1, 9);
       expect(cease.true_age).toBeGreaterThan(ice.true_age);

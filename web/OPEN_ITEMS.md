@@ -34,33 +34,55 @@ the way Masoretic's is.
 set `provisional: false`. The UI already renders a warning notice while the flag
 is true, so nothing else needs changing.
 
+**Since 2026-12-28 the paper publishes this placeholder.**
+`docs/paper/CARD_model.qmd` builds its Example 2 figure from
+`Chronology(age_of_earth=7500.0, flood_start_date=2176.0, flood_end_date=2177.0,
+ice_age_end_date=3300.0)` — character for character the entry below, invented
+`age_of_earth` included. Either Rick adopted it or the placeholder propagated
+into print unexamined, and the two readings call for opposite actions. **Ask
+which before touching the value**, because changing it now moves a published
+figure.
+
 **Watch out for:** the DATE/AGE trap. `ice_age_end_date` counts years *after*
 Creation. The author's presentation quotes "3,500 years before present" for the
-Masoretic Ice Age; the package stores `3500` as a DATE, giving **2556 BP**, and
-[CLAUDE.md](../CLAUDE.md) records fitting at 3500 YBP rather than 2556 as a past
-bug. Same numeral, opposite convention. We deliberately use the DATE reading.
+Masoretic Ice Age; the package stores `3500` as a DATE, giving **2556 BP**.
+Same numeral, opposite convention — and the DATE reading is now the paper's
+published position, not a local choice: §IV.A states the default as "the Ice Age
+ending 3500 years after Creation (2556 years before present)", and §V.A is
+titled for it. See item 4 for what that costs.
 
 ---
 
-## 2. The anchor values are the author's, not the package's
+## 2. The package's run config is out of step with the paper
 
-**Status:** a decision, not a defect. One line either way.
+**Status:** open, but on the *package* side. The app was fixed 2026-12-28.
 
-`presets.json` uses **541 Ma / 66 Ma / 12 ka**, taken from the presentation.
-The package's own shipped run config (`src/card/data/flood_only.yaml`) uses
-**540 Ma / 66 Ma / 11.5 kyr**.
+Three different Ice Age secular ages were in the repo at once:
 
-The consequence, for Masoretic / K-Pg:
-
-| | this app (541 / 12 ka) | `card` reference (540 / 11.5 kyr) |
+| | pre-Flood contact | Ice Age end |
 | --- | --- | --- |
-| λ_F | 4.55e9 | 4.53e9 |
-| k_F | 9.571 | 9.56 |
-| k_PF | 0.00480 | 4.83e-3 |
+| `docs/paper/CARD_model.qmd` | 541 Ma | **11.7 ka** |
+| `web/presets/presets.json` | 541 Ma | ~~12 ka~~ → **11.7 ka** |
+| `src/card/data/flood_only.yaml` | **540 Ma** | **11.5 kyr** |
 
-Both are defensible. Switching to the package's would make the app reproduce
-`card`'s documented numbers exactly, which has some value for anyone comparing
-the two. Switching is editing `calibration` in `presets.json` and regenerating.
+The app's 12 ka came from the author's presentation notes and predates the
+paper. It mattered because the paper **names the app as where its examples
+live** — "available in the CARDulator web app", §V.A and §V.B — while the app
+calibrated on a different anchor and so missed the paper's own published
+figures:
+
+| | paper states | app at 12 ka | app at 11.7 ka |
+| --- | --- | --- | --- |
+| Ex. 1, λ within 1% of background | 3600 yr, **A.D. 1210** | 3596 yr, A.D. 1222 | 3584 yr, **A.D. 1210** |
+| Ex. 2, λ within 1% of background | 2710 yr, **585 B.C.** | 2730 yr, 568 B.C. | 2713 yr, **585 B.C.** |
+
+`presets.json` now carries 11.7 ka and both reproduce. What is left is the run
+config and the docs built on it, which still ship 540 Ma / 11.5 kyr — so
+`card`'s own documented numbers are the ones that no longer match the paper.
+
+**To close:** ask whether `flood_only.yaml` should move to 541 Ma / 11.7 ka. It
+is a one-line edit, but `tests/test_docs.py` executes every number printed in
+`docs/`, so the tutorials re-pin in the same commit. Not the web app's call.
 
 ---
 
@@ -83,7 +105,51 @@ correctly on whatever it is handed.
 
 ---
 
-## 4. The grid refinement window — fixed, and now load-bearing
+## 4. The Ice Age offsets and the paper disagree, and the UI says nothing
+
+**Status:** open. Not a defect — a gap between what the app offers and what the
+paper argues.
+
+The Ice Age selector offers five intervals after the Flood:
+
+| 350 | 500 | 700 | 1,000 | 1,843 / 1,123 *(chronology default)* |
+| --- | --- | --- | --- | --- |
+
+The first four were chosen to span the creationist literature, where the Ice
+Age is over within roughly a millennium of the Flood. The fifth is each
+chronology's own date, and for Masoretic it is **1,843 years** — far outside
+that range.
+
+**The paper takes the late one, deliberately, and gives a reason.** §II.C
+argues that the apparent millions of years in the Pleistocene can only
+accumulate if the rate "decayed back to background over a period of time that
+extended all the way to the historic period (~1000 B.C.)", and uses that
+against a step-function model. §V.A has Example 1's rate reaching 1% above
+background in **A.D. 1210**. §III.D hand-writes a third example — round
+numbers, derived from no constant — with the Flood at 2400 B.C. and the Ice Age
+ending 560 B.C., 1,840 years later.
+
+So picking 350 does not give a more conventional version of the paper's model;
+it gives one the paper argues against, by forcing a relaxation fast enough to
+leave the Pleistocene unexplained. The selector presents all five as peers.
+
+**Worth knowing:** the author's own earliest numbers were the conventional
+ones. `tests/test_characterization.py` at `08c2bc0` records two pins taken from
+his `todo.md` of 2026-07-11 — `(5324, 4200)` and `(4374, 3500)` YBP, which are
+**1,124** and **874** years after the Flood. `solve_flood_only` still
+reproduces both λ_F and k to fourteen significant figures. The Masoretic one
+moved to 1,843 when `deddf62` ("formalize YE chronology information", Rick
+Sanders, 2026-07-31) made `ice_age_end_date` a DATE; the Septuagint one was
+already stored as a converted AGE and so survived, which is why 1,123 is still
+his original figure and 1,843 is not. The paper has since adopted the late
+reading in print, so this is history, not a defect to repair.
+
+**To close:** one sentence in the UI, under the Ice Age selector, saying which
+end of the range the paper argues for. Needs Rick's wording — he is making a
+claim the literature does not, and the app should not paraphrase it for him.
+
+---
+## 5. The grid refinement window — fixed, and now load-bearing
 
 **Status:** closed. Kept for the measurement history.
 
@@ -106,7 +172,7 @@ before. Another dimension of presets should be accompanied by re-measuring it.
 
 ---
 
-## 5. The Phase 2 boot stall was never explained
+## 6. The Phase 2 boot stall was never explained
 
 **Status:** open, not reproduced since.
 
@@ -128,7 +194,7 @@ a go/no-go issue, and the fallback ladder is in `../frontend_plan.md` §14.
 
 ---
 
-## 6. Untested on real low-end hardware
+## 7. Untested on real low-end hardware
 
 **Status:** open.
 
@@ -139,7 +205,7 @@ Phase 2 brief, remains genuinely unmeasured.
 
 ---
 
-## 7. Housekeeping
+## 8. Housekeeping
 
 - **`experiment/two-part-flood-decay`** holds the plateau experiment
   (`experiments/two_part_flood.py`), committed but never pushed. Superseded by
@@ -164,6 +230,15 @@ Phase 2 brief, remains genuinely unmeasured.
   residual CI disagreed on both pass, while a 0.01% drift in lambda_F, a
   residual at 1e-6, a removed preset, a changed label and a 1% curve change
   all fail.
+- **The app fits exactly three pairs; the package no longer has to.**
+  `src/card/least_squares.py` and `card.load_pairs_table` landed on main
+  2026-12-27 and the paper introduces them in §III.D with a four-pair example
+  (`examples/ice_age_pairs.yaml`) that adds the Ice Age's *start*. `bridge.py`
+  and the generator both call `solve_flood_rate`, which is the exact three-pair
+  solve, so nothing in the app can express an over-determined fit or report a
+  misfit in sigma. Not urgent — the paper's Examples 1 and 2, the ones it says
+  live in CARDulator, are all three-pair — but the gap will show the moment
+  anyone reads §III.D and goes looking for it.
 - **`web/spike/`** is Phase 2 measurement scaffolding. It still builds and is
   the only thing exercising the Worker path by hand, but nothing depends on it.
 - **The rejected-parameter panel cannot fire in the shipped UI.** It shows the
@@ -183,11 +258,14 @@ Recorded so these do not get re-litigated:
 
 - **The model structure.** The authors confirmed the GitHub model now matches
   the presentation: an in-Flood relaxation at `k_F` handing over continuously to
-  a post-Flood one at `k_PF`. λ jumps only at `t_F`. Verified — 316,979 either
+  a post-Flood one at `k_PF`. λ jumps only at `t_F`. Verified — 318,135 either
   side of `t_F2`.
 - **Which pairs calibrate it.** Three: the pre-Flood contact at the onset, the
   post-Flood contact a year later, and the end of the Ice Age. Both the
-  generator and `bridge.py` call `solve_flood_rate`.
+  generator and `bridge.py` call `solve_flood_rate`. The package gained a
+  least-squares path for *more* than three pairs on 2026-12-27 (`least_squares.py`,
+  `examples/ice_age_pairs.yaml`, paper §III.D); the app does not expose it, and
+  that is a feature gap, not a disagreement — see item 8.
 - **That the Flood year is one year.** Confirmed twice, and the model treats its
   length as an input rather than an unknown.
 - **The age converter's settle time.** A browser probe appeared to show ~2 s

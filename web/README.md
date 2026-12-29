@@ -148,7 +148,7 @@ The package's model now relaxes at **two** rates, so three pairs fix it:
 
 1. **Flood onset ↔ the pre-Flood contact** (Precambrian–Cambrian, 541 Ma).
 2. **Flood onset + 1 year ↔ the post-Flood contact** you select (K/Pg or N/Q).
-3. **End of the Ice Age ↔ a conventional Ice Age endpoint** (12 ka).
+3. **End of the Ice Age ↔ a conventional Ice Age endpoint** (11.7 ka).
 
 λ starts at `lambda_F`, relaxes across the Flood year at `k_F`, and hands the
 post-Flood exponential whatever it has reached at `t_F2`. That handover is
@@ -160,23 +160,27 @@ Masoretic / K-Pg comes out at:
 
 | | |
 | --- | --- |
-| λ_F | 4.55e9 × background |
-| k_F (in Flood) | 9.571 /yr |
-| k_PF (after) | 0.00480 /yr |
-| λ at the Flood's end | 3.17e5 × — a 14,300× drop inside the year |
+| λ_F | 4.54e9 × background |
+| k_F (in Flood) | 9.567 /yr |
+| k_PF (after) | 0.00482 /yr |
+| λ at the Flood's end | 3.18e5 × — a 14,285× drop inside the year |
 
 The two rates differ by a factor of 2,000, which is exactly what a single `k`
 could not express: pinning only the Flood year's two ends forced
 `k × 1 yr = ln(pre/post)`, so the relaxation was spent within a decade and the
 Cenozoic collapsed. `card`'s reference figures for the same solve are λ_F 4.53e9,
 k_F 9.56, k_PF 4.83e-3 — the small differences are its 540 Ma / 11.5 kyr anchors
-against the author's 541 Ma / 12 ka used here.
+against the 541 Ma / 11.7 ka used here, which are the paper's.
 
 > **Chronology caveat.** The Masoretic entry follows the package default, where
-> `ice_age_end_date` is a DATE and the Ice Age ends at 2556 BP. The Septuagint
-> entry is provisional: the Flood at 5324 BP is the author's figure but
-> `age_of_earth` is still a placeholder, so the two are **not on the same
-> footing** until Rick confirms them.
+> `ice_age_end_date` is a DATE and the Ice Age ends at 2556 BP — 1,843 years
+> after the Flood. That is the paper's published reading (§IV.A), not a slip,
+> and §II.C argues for it: the Pleistocene's apparent millions of years need
+> the rate still above background well into the historic period. It is far
+> later than the creationist literature puts the Ice Age, which is why the
+> offset selector exists. The Septuagint entry is provisional: the Flood at
+> 5324 BP is the author's figure but `age_of_earth` is still a placeholder,
+> so the two are **not on the same footing** until Rick confirms them.
 
 ## Presets are data
 
