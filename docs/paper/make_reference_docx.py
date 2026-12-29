@@ -63,8 +63,9 @@ for st in styles:
     name = st.name
     if name.startswith("Heading"):
         level = int(name.split()[-1]) if name.split()[-1].isdigit() else 9
-        # Main headings bold; subheadings bold; third level bold italic.
-        set_font(st, bold=True, italic=(level >= 3))
+        # ICC manual: main headings (I.), subheadings (A.) and the next level
+        # (1.) are bold; only the fourth level (a.) is bold italic.
+        set_font(st, bold=True, italic=(level >= 4))
         set_para(st, before=0, after=11)
         st.paragraph_format.keep_with_next = True
     elif name == "Title":
