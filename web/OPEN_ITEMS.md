@@ -46,10 +46,9 @@ figure.
 **Watch out for:** the DATE/AGE trap. `ice_age_end_date` counts years *after*
 Creation. The author's presentation quotes "3,500 years before present" for the
 Masoretic Ice Age; the package stores `3500` as a DATE, giving **2556 BP**.
-Same numeral, opposite convention — and the DATE reading is now the paper's
-published position, not a local choice: §IV.A states the default as "the Ice Age
-ending 3500 years after Creation (2556 years before present)", and §V.A is
-titled for it. See item 4 for what that costs.
+Same numeral, opposite convention. The paper now states the DATE reading as the
+package default (§IV.A) and titles §V.A for it — but that is this repository
+quoted back, not an independent confirmation: see item 4 for the dates.
 
 ---
 
@@ -105,10 +104,10 @@ correctly on whatever it is handed.
 
 ---
 
-## 4. The Ice Age offsets and the paper disagree, and the UI says nothing
+## 4. Where the Masoretic Ice Age date came from
 
-**Status:** open. Not a defect — a gap between what the app offers and what the
-paper argues.
+**Status:** open, and the most likely thing in this file to be actually wrong.
+Blocks publication of any Masoretic figure.
 
 The Ice Age selector offers five intervals after the Flood:
 
@@ -120,33 +119,56 @@ Age is over within roughly a millennium of the Flood. The fifth is each
 chronology's own date, and for Masoretic it is **1,843 years** — far outside
 that range.
 
-**The paper takes the late one, deliberately, and gives a reason.** §II.C
-argues that the apparent millions of years in the Pleistocene can only
-accumulate if the rate "decayed back to background over a period of time that
-extended all the way to the historic period (~1000 B.C.)", and uses that
-against a step-function model. §V.A has Example 1's rate reaching 1% above
-background in **A.D. 1210**. §III.D hand-writes a third example — round
-numbers, derived from no constant — with the Flood at 2400 B.C. and the Ice Age
-ending 560 B.C., 1,840 years later.
+**The paper prints the late one, but the record says it came from here.**
+Reading the paper alone, §V.A is titled "Ice Age ends at 2556 YBP" and §III.D
+hand-writes an example ending 560 B.C. Reading the history, the influence runs
+the other way:
 
-So picking 350 does not give a more conventional version of the paper's model;
-it gives one the paper argues against, by forcing a relaxation fast enough to
-leave the Pleistocene unexplained. The selector presents all five as peers.
+| date | what happened |
+| --- | --- |
+| 2026-07-31 | `deddf62`, "formalize YE chronology information", makes `ice_age_end_date` a DATE. The Masoretic Ice Age moves 3500 BP → 2556 BP. A refactor; its message says nothing about chronology. |
+| ← 2026-12-14 | every example in the paper still ends the Ice Age at **4200 YBP**, in all three, whatever the chronology. |
+| 2026-12-14 | `2a08c6e` rewrites them. Example 1 is headed **"Masoretic chronology … Ice Age ends at 1123 years after the Flood"** — the *Septuagint* offset, in a phrase the paper uses nowhere else and that exists as the label of an option in this app. |
+| 2026-12-26 | `b865a16`, "initial update after Claude review", replaces the round B.C. dates with the exact values this app emits: 4400 / 4399 / 2556 and 5324 / 5323 / 4200, and 12 ka → 11.7 ka. |
+| 2026-12-28 | `96d4c28` hardens §II.C's "could require" to "would require". |
+
+So 2556 YBP reached the manuscript from the software, five months after a
+refactor put it there, and a crossed offset came with it. **The author has
+since asked where the Ice Age dates came from, which is what started this.**
+Treat nothing in the paper as independent confirmation of them.
+
+**And §II.C does not actually license 1,843 years.** Its claim is about when
+λ returns to background — "extended all the way to the historic period (~1000
+B.C.)" — not about when the Ice Age ended. Those are different events, and the
+numbers do not line up either way: the calibration has the Ice Age ending 531
+B.C. and λ within 1% of background in A.D. 1210, both later than the bound the
+prose argues for. A long relaxation tail is a real consequence of the model; an
+Ice Age ending in the Persian period is not the same claim.
 
 **Worth knowing:** the author's own earliest numbers were the conventional
 ones. `tests/test_characterization.py` at `08c2bc0` records two pins taken from
 his `todo.md` of 2026-07-11 — `(5324, 4200)` and `(4374, 3500)` YBP, which are
 **1,124** and **874** years after the Flood. `solve_flood_only` still
-reproduces both λ_F and k to fourteen significant figures. The Masoretic one
-moved to 1,843 when `deddf62` ("formalize YE chronology information", Rick
-Sanders, 2026-07-31) made `ice_age_end_date` a DATE; the Septuagint one was
-already stored as a converted AGE and so survived, which is why 1,123 is still
-his original figure and 1,843 is not. The paper has since adopted the late
-reading in print, so this is history, not a defect to repair.
+reproduces both λ_F and k to fourteen significant figures. The Septuagint pair
+was stored as a converted AGE and survived the refactor, which is why 1,123 is
+still his original figure; only the Masoretic one moved.
 
-**To close:** one sentence in the UI, under the Ice Age selector, saying which
-end of the range the paper argues for. Needs Rick's wording — he is making a
-claim the literature does not, and the app should not paraphrase it for him.
+**To close:** ask Rick which interval he intends for the Masoretic chronology,
+showing him the 2026-07-11 pins and the DATE/AGE flip. Three outcomes, and they
+are not a UI question until he answers:
+
+* He wants 874 years (3500 BP, his original). `ice_age_end_date` becomes 2556
+  and every Masoretic figure in the app **and the paper** moves — k_PF roughly
+  doubles, 0.00482 → 0.00996.
+* He wants the late reading after all. Then the app adds a sentence saying so,
+  in his words, and §II.C needs to argue for the Ice Age date rather than for
+  the relaxation tail.
+* He wants the Ice Age end to stop being a chronology field at all, and to be
+  chosen per run like the offsets already are. Arguably the honest structure,
+  since it is a calibration input and not a genealogical date.
+
+**Do not resolve this by reading the paper.** That is the loop this item exists
+to record.
 
 ---
 ## 5. The grid refinement window — fixed, and now load-bearing

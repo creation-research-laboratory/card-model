@@ -387,9 +387,17 @@ def build(presets: Dict[str, Any]) -> Dict[str, Any]:
               flood_end_date=chronology.flood_end_date,
               ice_age_end_date=chronology.flood_end_date + offset_years,
           )
+          # One label serves both chronologies, so it may not name a number:
+          # the fixed offsets mean the same count of years in either, but
+          # `default` is each chronology's own date and they differ (1,843
+          # Masoretic against 1,123 Septuagint). Built under `setdefault`, a
+          # numbered label here would freeze whichever chronology was reduced
+          # first and read as authoritative for both -- the paper's draft of
+          # 2026-12-14 headed its *Masoretic* example "Ice Age ends at 1123
+          # years after the Flood". Read `years_after_flood[chronology]`.
           out_offsets.setdefault(offset_key, {
-              "label": (f"{offset_years:,.0f} yr after the Flood"
-                        + (f" ({offset_note})" if offset_note else "")),
+              "label": ("the chronology's own Ice Age date" if offset_note
+                        else f"{offset_years:,.0f} yr after the Flood"),
               "years_after_flood": {},
           })["years_after_flood"][chron_key] = offset_years
 
