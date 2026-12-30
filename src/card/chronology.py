@@ -22,9 +22,18 @@ it is the convention the paper's headline result is derived in.
 
 Historically these were module-level constants with an `_AGE` suffix that
 meant "years after Creation" on one line and "years before present" nine
-lines later, which caused a real fitting error (the Ice Age constraint was
-fit at 3500 YBP instead of 2556).  Hence both the naming rule above and this
-class, which keeps the chronology in one editable, serializable place.
+lines later.  Hence both the naming rule above and this class, which keeps the
+chronology in one editable, serializable place.
+
+Resolving that ambiguity on 2026-07-19 had a second half, and it was missed for
+five months.  `ICE_AGE_END_AGE = 3500` became `ice_age_end_date = 3500`: the
+right *convention* but the wrong *value*.  The author's matched pairs used 3500
+as an AGE, so the DATE that reproduces them is 2556; writing 3500 moved the end
+of the Ice Age from 3500 BP to 2556 BP, from 874 years after the Flood to
+1,843 -- later than any young-earth position, and chosen by nobody.  Nothing
+failed, because the characterization tests pass 3500 as a literal rather than
+reading the constant.  Corrected 2026-12-28 with the author's confirmation:
+the default below is the DATE, and `ice_age_end_age` is 3500 BP again.
 """
 
 import json
@@ -59,7 +68,7 @@ class Chronology:
     age_of_earth: float = 6056.0
     flood_start_date: float = 1656.0
     flood_end_date: float = 1657.0
-    ice_age_end_date: float = 3500.0
+    ice_age_end_date: float = 2556.0
 
     def __post_init__(self):
         if not self.age_of_earth > 0:
@@ -161,8 +170,8 @@ class Chronology:
 
 
 # The chronology used when a caller does not supply one: Earth 6056 years old,
-# the Flood running from 1656 to 1657 years after Creation, Ice Age ending 3500
-# years after Creation.
+# the Flood running from 1656 to 1657 years after Creation, Ice Age ending 2556
+# years after Creation -- 3500 years before present, 899 after the Flood.
 DEFAULT_CHRONOLOGY = Chronology()
 
 

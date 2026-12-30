@@ -78,7 +78,7 @@ for age in (0.0, 1000.0, ICE_AGE_END_AGE, FLOOD_AGE):
 
       0 YBP ->              0 secular years
   1,000 YBP ->          1,001 secular years
-  2,556 YBP ->         10,962 secular years
+  3,500 YBP ->      2,426,839 secular years
   4,400 YBP ->    536,537,566 secular years
 ```
 

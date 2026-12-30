@@ -20,7 +20,10 @@ chronology:
   age_of_earth: 6056
   flood_start_date: 1656
   flood_end_date: 1657
-  ice_age_end_date: 3500
+  # A DATE, so the Ice Age ends 6056 - 2556 = 3500 years before present, 899
+  # years after the Flood.  Writing 3500 here would mean 2556 BP, which is the
+  # error corrected on 2026-12-28; see card/chronology.py.
+  ice_age_end_date: 2556
 
 # Three pairs, three unknown rates.  The Flood is a year long, and its two ends
 # are two separate anchors: that is what determines the in-Flood relaxation k_F,
@@ -46,7 +49,7 @@ constraints:
     uncertainty: 1.0e5
     label: Cretaceous-Paleogene boundary
   # Rocks from the end of the Ice Age appear ~11.5 kyr old.
-  - young_age: ice_age_end_age        # 2556 YBP
+  - young_age: ice_age_end_age        # 3500 YBP
     secular_age: 11500.0
     uncertainty: 30.0
     label: end of the Ice Age

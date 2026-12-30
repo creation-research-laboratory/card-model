@@ -119,9 +119,11 @@ export function PresetPicker({
         >
           {/*
             * Sorted by the offset this chronology gives, so the list reads in
-            * time order. Each chronology's own date is one of the options, and
-            * it is far later than the rest — 1,843 yr for Masoretic — so
-            * leaving it unsorted would drop it in the middle.
+            * time order. Each chronology's own date is one of the options and
+            * lands in a different place in the list depending on which: 899 yr
+            * for Masoretic falls between 700 and 1,000, while the Septuagint's
+            * 1,123 falls past the end. Sorting is what keeps both readable
+            * without the option moving around in the markup.
             */}
           {Object.entries(data.ice_age_offsets.options)
             .sort((a, b) => a[1].years_after_flood[chronology]

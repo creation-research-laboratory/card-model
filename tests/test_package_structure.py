@@ -111,6 +111,12 @@ def test_a_least_squares_fit_needs_only_the_stdlib():
     table of pairs, so it is checked the strict way: the imports are blocked,
     a config with more pairs than unknowns goes through `RunConfig.calibrate`,
     and the fit has to come back with error bars.
+
+    The intermediate pair is deliberately near, not on, the three-pair curve --
+    a real but small misfit, so the reduced chi-squared bound below means
+    something.  It moved from 4300 to 4350 YBP on 2026-12-28 with the Ice Age
+    date correction: the relaxation is now twice as fast, so 41.5 Myr of
+    apparent age accumulates about fifty years earlier than it used to.
     """
     out = run_snippet("""
         import sys
@@ -126,7 +132,7 @@ def test_a_least_squares_fit_needs_only_the_stdlib():
         from card.config import RunConfig
         config = RunConfig.from_dict({'constraints': [
             ['flood_start_age', 5.4e8, 1e7], ['flood_end_age', 6.6e7, 1e5],
-            [4300, 4.15e7, 1e6], ['ice_age_end_age', 11500.0, 30.0]],
+            [4350, 4.15e7, 1e6], ['ice_age_end_age', 11500.0, 30.0]],
             'fixed': {'lambda_c': 1.0, 'k_c': 0.0, 't_c': 1.0,
                       't_F': 'flood_start_date', 't_F2': 'flood_end_date'}})
         assert config.calibration_method() == 'least-squares'

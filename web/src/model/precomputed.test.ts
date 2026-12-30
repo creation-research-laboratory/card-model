@@ -67,7 +67,10 @@ describe("generated data", () => {
       .toEqual(["default", "y1000", "y350", "y500", "y700"]);
     // `default` differs per chronology — it is whatever that chronology's own
     // ice_age_end_date works out to — where the rest are the same everywhere.
-    expect(options.default.years_after_flood.masoretic).toBe(1843);
+    // Which is why its label names no number: one label serves both, and a
+    // number in it would be wrong for one of them.
+    expect(options.default.label).not.toMatch(/\d/);
+    expect(options.default.years_after_flood.masoretic).toBe(899);
     expect(options.default.years_after_flood.septuagint).toBe(1123);
     expect(options.y350.years_after_flood.masoretic).toBe(350);
     expect(options.y350.years_after_flood.septuagint).toBe(350);
@@ -106,12 +109,12 @@ describe("generated data", () => {
 
   it("reproduces the values pinned from the Python package", async () => {
     const cal = await source.calibrate(preset("masoretic", "kpg"));
-    expect(cal.params.lambda_F / 4.54657e9 - 1).toBeCloseTo(0, 4);
+    expect(cal.params.lambda_F / 4.15785e9 - 1).toBeCloseTo(0, 4);
     // k_F relaxes *during* the Flood; k_PF after it. Both are pinned, because
     // the whole point of the three-pair solve is that they differ by three
     // orders of magnitude, and swapping them would look plausible.
-    expect(cal.params.k_F).toBeCloseTo(9.571, 2);
-    expect(cal.params.k_PF).toBeCloseTo(0.00480302, 7);
+    expect(cal.params.k_F).toBeCloseTo(8.752, 2);
+    expect(cal.params.k_PF).toBeCloseTo(0.00996360, 7);
   });
 
   it("gives the Flood a real length, because lambda relaxes across it", async () => {
