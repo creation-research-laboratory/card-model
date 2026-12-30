@@ -89,8 +89,12 @@ def test_joint_solve_works_on_the_default_chronology():
                               flood_secular_age=FLOOD_SECULAR,
                               second_age=ICE_AGE_END_AGE,
                               second_secular_age=11.7e3)
-    assert result.lambda_F == pytest.approx(3.204607e6, rel=1e-3)
-    assert result.k_PF == pytest.approx(5.95883e-3, rel=1e-3)
+    # Re-pinned 2026-12-28 with the Ice Age end date correction (2556 BP ->
+    # 3500 BP). The Ice Age anchor moved 944 years earlier, so the same excess
+    # of apparent age has to accumulate in half the time: k_PF roughly doubles
+    # and lambda_F with it.
+    assert result.lambda_F == pytest.approx(6.589295e6, rel=1e-3)
+    assert result.k_PF == pytest.approx(1.233010e-2, rel=1e-3)
     assert result.max_abs_residual < 1e-9
 
 
@@ -205,10 +209,11 @@ def test_three_pair_solve_honors_all_three_exactly(three_pair_solve):
 
 def test_three_pair_solve_matches_recorded_solution(three_pair_solve):
     """Pinned so a change to the model or the solver shows up here."""
-    assert three_pair_solve.lambda_F == pytest.approx(4.5433185e9, rel=1e-5)
-    assert three_pair_solve.k_F == pytest.approx(9.5642096, rel=1e-5)
-    assert three_pair_solve.k_PF == pytest.approx(4.8325318e-3, rel=1e-5)
-    assert three_pair_solve.lambda_F2 == pytest.approx(318926.84, rel=1e-5)
+    # Re-pinned 2026-12-28 with the Ice Age end date correction.
+    assert three_pair_solve.lambda_F == pytest.approx(4.1542364e9, rel=1e-5)
+    assert three_pair_solve.k_F == pytest.approx(8.7443672, rel=1e-5)
+    assert three_pair_solve.k_PF == pytest.approx(1.0031037e-2, rel=1e-5)
+    assert three_pair_solve.lambda_F2 == pytest.approx(662005.28, rel=1e-5)
 
 
 def test_three_pair_solve_reproduces_each_target(three_pair_solve):
