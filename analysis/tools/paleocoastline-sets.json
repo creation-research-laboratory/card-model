@@ -1,0 +1,42 @@
+{
+  "$comment": [
+    "Reconstructed coastline sets fetched by fetch_paleocoastlines.py, one",
+    "entry per card.paleocoastlines/1 file in analysis/data/.",
+    "",
+    "`model` is a GPlates Web Service model name. It MUST match the model",
+    "the occurrences it will be drawn under were reconstructed with, and the",
+    "same service must have produced both: PBDB publishes a reconstruction",
+    "under the same model name `scotese`, and on the Australian plate it",
+    "disagrees with this service's `paleomap` by up to 10 degrees of",
+    "latitude, which is five of the 2-degree cells the artifact grids on.",
+    "The pairing is recorded in the occurrence dataset's `paleomodel` block.",
+    "",
+    "`ages` run oldest first, so the file reads in the order the artifact",
+    "animates. The ammonoid set is the six Phanerozoic period boundaries the",
+    "clade spans plus each period's midpoint: boundary ages are meaningful",
+    "rather than arbitrary, and the midpoints keep the step between slices",
+    "to about 30 Myr. Boundary values are ICS v2023/09. The animation has",
+    "far more steps than there are slices, so the page snaps each step to",
+    "the nearest slice -- up to ~15 Myr of drift, which is visible at this",
+    "scale and is stated on the page rather than hidden.",
+    "",
+    "`tolerance` is the Douglas-Peucker threshold in degrees. 0.25 (~28 km)",
+    "keeps about 11% of the vertices and lands each slice near the size of",
+    "the artifact's modern coastline; `min_extent` drops rings smaller than",
+    "half a degree in both directions, which are specks at this tolerance.",
+    "Both are inputs to the build, so --check proves the committed file is",
+    "exactly what they produce."
+  ],
+  "datasets": {
+    "ammonoid": {
+      "label": "PALEOMAP coastlines, Devonian to end-Cretaceous",
+      "model": "paleomap",
+      "anchor_plate": 0,
+      "ages": [419.2, 389.05, 358.9, 328.9, 298.9, 275.4, 251.9, 226.65,
+               201.4, 172.25, 143.1, 104.55, 66.0],
+      "tolerance": 0.25,
+      "min_extent": 0.5,
+      "precision": 2
+    }
+  }
+}
