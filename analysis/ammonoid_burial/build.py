@@ -44,6 +44,12 @@ OUT = HERE / "out" / "index.html"
 #: be unreadable to whoever edits it next.
 DATA_NAME = "data.json"
 
+# The projection and the antimeridian cut are shared with the
+# sauropodomorph artifact, which draws the same kind of reconstructed
+# positions on the same coastline slices.
+sys.path.insert(0, str(ANALYSIS / "tools"))
+import paleomap                                            # noqa: E402
+
 OCCURRENCES = DATA / "ammonoidea-occs.json.gz"
 COASTLINES = DATA / "ammonoid-coastlines.json"
 PRESETS = ROOT / "web" / "presets" / "presets.json"
@@ -107,102 +113,32 @@ PERIODS = (
 
 
 # ------------------------------------------------------------- projection
+#
+# Thin wrappers that bind this page's frame and period table, so call sites
+# and tests read the same as before the helpers moved to analysis/tools.
+
+to_ma = paleomap.to_ma
+split_at_antimeridian = paleomap.split_at_antimeridian
+
 
 def project(lat: float, lng: float) -> Tuple[float, float]:
     """Degrees to pixels in the drawn frame, y increasing downward."""
-    return ((lng - VIEW["west"]) * SCALE, (VIEW["north"] - lat) * SCALE)
-
-
-def split_at_antimeridian(
-        ring: Sequence[Sequence[float]]) -> List[List[List[float]]]:
-    """Cut a ring wherever it jumps the antimeridian.
-
-    A reconstructed polygon that straddles 180 degrees arrives with a pair of
-    adjacent vertices about 360 degrees apart.  Drawn as given it would stripe
-    the whole map, so the ring is cut into pieces that each stay on one side.
-
-    The ring is closed, so a ring that crosses an even number of times leaves
-    a first and a last piece that are really one piece either side of the
-    start vertex; those are rejoined, which is why this returns a list.
-    """
-    pieces: List[List[List[float]]] = [[]]
-    previous: Optional[float] = None
-    for point in ring:
-        x = float(point[0])
-        if previous is not None and abs(x - previous) > 180.0:
-            pieces.append([])
-        pieces[-1].append([x, float(point[1])])
-        previous = x
-    if len(pieces) > 1 and previous is not None:
-        first_x = pieces[0][0][0]
-        if abs(first_x - previous) <= 180.0:
-            pieces[0] = pieces.pop() + pieces[0]
-    out: List[List[List[float]]] = []
-    for piece in pieces:
-        # A closed ring repeats its first vertex, and the rejoin above can
-        # put that repeat in the middle of a piece.
-        trimmed = [point for i, point in enumerate(piece)
-                   if i == 0 or point != piece[i - 1]]
-        if len(trimmed) > 1:
-            out.append(trimmed)
-    return out
+    return paleomap.project(lat, lng, VIEW, SCALE)
 
 
 def coast_paths(rings: Sequence[Sequence[Sequence[float]]]) -> List[str]:
     """One SVG path string per drawable piece of coastline."""
-    paths: List[str] = []
-    for ring in rings:
-        for piece in split_at_antimeridian(ring):
-            points = []
-            for lng, lat in piece:
-                x, y = project(lat, lng)
-                points.append(f"{x:.1f} {y:.1f}")
-            paths.append("M" + "L".join(points) + "Z")
-    return paths
+    return paleomap.coast_paths(rings, VIEW, SCALE)
 
 
-# ------------------------------------------------------------- the periods
-
-#: `card` carries every age in years, whatever unit the source file was
-#: written in -- `OccurrenceDataset.unit` records the file's unit, not the
-#: data's.  The periods and the coastline slices are quoted in Ma, as geology
-#: quotes them, so everything crossing that line goes through here.  Printing
-#: a secular age straight out of `card` beside "Ma" is wrong by a factor of a
-#: million, and the first build did exactly that: every step drew the 419.2
-#: Ma coastline, because 66,930,000 compared against a list of numbers like
-#: 419.2 always picks the largest.
-def to_ma(secular_years: float) -> float:
-    return secular_years / 1e6
+def period_for(secular_ma: float) -> Optional[str]:
+    """The geologic period a secular age falls in; boundaries take the older."""
+    return paleomap.period_for(secular_ma, PERIODS)
 
 
-def period_for(secular_age: float) -> Optional[str]:
-    """The geologic period a secular age falls in.
-
-    A boundary age belongs to the **older** period here, which is the
-    opposite of the convention the proboscidean artifact uses, and the reason
-    is specific to this one: under the K/Pg calibration the Flood's end *is*
-    66.0 Ma, `card.ranges` snaps instants within `BOUNDARY_RTOL` of it to
-    exactly that, and so the busiest instant on the whole page carries that
-    age.  Calling it Paleogene would file the final Cretaceous ammonoids in
-    the Cenozoic.  These are burial ages approached from below, so the older
-    unit is the right side of the line.
-    """
-    for name, base, top in PERIODS:
-        if top <= secular_age <= base:
-            return name
-    return None
-
-
-def nearest_slice(coastlines: Dict[str, Any], secular_age: float) -> int:
-    """Index of the coastline slice closest in age to a burial instant.
-
-    The animation has far more steps than there are slices, so each step is
-    drawn on the nearest one.  The page shows the slice's own age beside the
-    step's, so the gap is visible rather than implied away.
-    """
-    ages = [float(s["age"]) for s in coastlines["slices"]]
-    best = min(range(len(ages)), key=lambda i: abs(ages[i] - secular_age))
-    return best
+def nearest_slice(coastlines: Dict[str, Any], secular_ma: float) -> int:
+    """Index of the coastline slice closest in age to a burial instant."""
+    return paleomap.nearest_slice(coastlines, secular_ma)
 
 
 # ------------------------------------------------------------ calibration

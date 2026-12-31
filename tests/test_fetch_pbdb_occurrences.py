@@ -949,3 +949,147 @@ def test_the_ammonoid_dataset_loads_through_card_grid():
     # Reconstructed positions reach both poles; the modern ones do not.
     assert min(o.lat for o in dataset.occurrences) < -86.0
     assert min(o.modern_lat for o in dataset.occurrences) > -77.0
+
+
+# ------------------------------------------- environment and the age floor
+
+TERR_SPEC = {**SPEC, "envtype": "terrestrial", "min_age_ma": 66}
+
+
+def test_envtype_rides_on_the_searches_but_not_on_the_by_id_pass():
+    """A clade that lived on land still collects marine-hosted occurrences,
+    so the filter belongs on every *search*.  The roster must carry it too or
+    its audit would count occurrences the continent passes were never meant
+    to reach, and report them unreachable.  The by-id pass is not a search:
+    its ids were already chosen by a roster that applied the filter."""
+    assert "envtype=terrestrial" in fp.occs_url(TERR_SPEC, "AFR")
+    assert "envtype=terrestrial" in fp.roster_url(TERR_SPEC)
+    assert "envtype" not in fp.unplaced_url(TERR_SPEC, ["occ:1"])
+
+
+def test_a_spec_without_an_envtype_asks_for_no_environment():
+    assert "envtype" not in fp.occs_url(SPEC, "AFR")
+    assert "envtype" not in fp.roster_url(SPEC)
+
+
+@pytest.mark.parametrize("bad, message", [
+    ({"envtype": "swamp"}, "envtype must be one of"),
+    ({"min_age_ma": -1}, "min_age_ma must be a number >= 0"),
+    ({"min_age_ma": "sixty-six"}, "min_age_ma must be a number >= 0"),
+    ({"min_age_ma": True}, "min_age_ma must be a number >= 0"),
+])
+def test_a_malformed_environment_or_floor_is_rejected(bad, message):
+    with pytest.raises(fp.DatasetError, match=message):
+        fp.validate_spec("x", {**SPEC, **bad})
+
+
+def test_the_age_floor_drops_on_the_midpoint_not_the_bracket():
+    """The midpoint is what gets mapped, so it is what the floor judges.  A
+    bracket that merely reaches past the floor is kept."""
+    doc = convert({"AFR": [
+        occ("occ:1", eag=80.0, lag=70.0),      # midpoint 75, kept
+        occ("occ:2", eag=70.0, lag=50.0),      # midpoint 60, dropped
+        occ("occ:3", eag=72.0, lag=60.0),      # midpoint 66, kept exactly
+    ]}, TERR_SPEC)
+    assert doc["filtering"]["dropped"] == {"midpoint younger than 66 Ma": 1}
+    assert [row["id"] for row in doc["occurrences"]] == ["occ:1", "occ:3"]
+
+
+def test_the_floor_and_the_environment_are_recorded_in_the_file():
+    doc = convert({"AFR": [occ("occ:1", eag=80.0, lag=70.0)]}, TERR_SPEC)
+    assert doc["filtering"]["envtype"] == "terrestrial"
+    assert doc["filtering"]["min_age_ma"] == 66
+
+
+def test_a_dataset_using_neither_says_neither():
+    """So a dataset built before these existed stays byte-identical."""
+    doc = convert({"AFR": [occ("occ:1")]})
+    assert "envtype" not in doc["filtering"]
+    assert "min_age_ma" not in doc["filtering"]
+
+
+# ----------------------------------------------------------- the rank floor
+
+def test_genus_rank_means_genus_or_finer():
+    """A record identified to species is identified to its genus too.
+    Reading `rank` as an exact match cut the sauropodomorph dataset from
+    1,635 occurrences to the few hundred whose accepted name stops at
+    genus."""
+    genus_spec = {**SPEC, "rank": "genus"}
+    doc = convert({"AFR": [
+        occ("occ:1", rnk=3),                       # species-rank name
+        occ("occ:2", rnk=5, ids=None),             # genus-rank name
+        occ("occ:3", rnk=9, idg=None, ids=None),   # family, no genus
+    ]}, genus_spec)
+    assert [row["id"] for row in doc["occurrences"]] == ["occ:1", "occ:2"]
+    assert doc["filtering"]["dropped"] == {"accepted name not at genus rank": 1}
+
+
+def test_a_genus_dataset_still_needs_a_genus_identification():
+    """The floor is on the accepted name's rank; the identification check is
+    what stops '? Genus sp.' slipping through at either rank."""
+    doc = convert({"AFR": [occ("occ:1", rnk=3, idg="indet.")]},
+                  {**SPEC, "rank": "genus"})
+    assert doc["filtering"]["dropped"] == {"not identified to genus": 1}
+
+
+def sauropodomorph_doc():
+    return json.loads((DATA / "sauropodomorpha-occs.json").read_text())
+
+
+def test_sauropodomorph_dataset_funnel():
+    """sauropodomorph_dispersal_plan.md section 2.2, on the real fetch."""
+    doc = sauropodomorph_doc()
+    assert doc["filtering"]["records"] == 3547
+    assert doc["filtering"]["kept"] == 1616
+    assert doc["filtering"]["envtype"] == "terrestrial"
+    assert doc["filtering"]["min_age_ma"] == 66
+    assert doc["filtering"]["dropped"] == {
+        "accepted name not at genus rank": 1887,
+        "coordinate basis based on political unit": 24,
+        "no reconstructed position": 20,
+    }
+    assert doc["rank"] == "genus"
+    assert doc["summary"]["taxa"] == 503
+
+
+def test_the_age_floor_removes_nothing_from_this_clade():
+    """The floor is declared so the file says what it guarantees, not
+    because the clade needs it: the youngest midpoint is 69.1 Ma.  The
+    dinosaur set is where it would earn its keep -- PBDB returns 648
+    species-rank Galliformes dated to the present under Dinosauria^Aves."""
+    doc = sauropodomorph_doc()
+    assert not any("midpoint younger" in reason
+                   for reason in doc["filtering"]["dropped"])
+    midpoints = [(row["early"] + row["late"]) / 2 for row in doc["occurrences"]]
+    assert min(midpoints) > 66.0
+
+
+def test_the_terrane_problem_barely_touches_this_clade():
+    """The unplaceable Tethyan terranes cost the ammonoid artifact 9% of its
+    record and most of southern Europe.  Here it is 20 occurrences."""
+    doc = sauropodomorph_doc()
+    assert doc["filtering"]["dropped"]["no reconstructed position"] == 20
+
+
+def test_the_sauropodomorph_dataset_is_the_least_biased_of_the_three():
+    """Why this clade was chosen over seven candidates: no continent holds
+    more than a third of it.  Ornithischians are 58% North American and the
+    eight-clade assemblage 54%."""
+    doc = sauropodomorph_doc()
+    by_continent = doc["summary"]["by_continent"]
+    kept = doc["filtering"]["kept"]
+    assert max(by_continent.values()) / kept < 0.31
+    assert by_continent["NOA"] == 486
+    assert by_continent["ASI"] == 437
+    assert by_continent["EUR"] == 270
+    assert by_continent["SOA"] == 204
+    assert by_continent["AFR"] == 193
+
+
+def test_the_sauropodomorph_dataset_loads_through_card_grid():
+    from card.grid import load_occurrences
+    dataset = load_occurrences(DATA / "sauropodomorpha-occs.json")
+    assert len(dataset.occurrences) == 1616
+    assert dataset.rank == "genus"
+    assert dataset.paleomodel["model"] == "paleomap"

@@ -107,6 +107,7 @@ nav:
   - Run configs and CLI: cli.md
   - Proboscidean migration: proboscidea-migration.md
   - Ammonoid burial: ammonoid-burial.md
+  - Sauropodomorph dispersal: sauropodomorph-dispersal.md
   - Figure gallery: gallery.md
   - API reference:
       - card.models: api/models.md
