@@ -25,6 +25,12 @@ crossref:
 # at the end of the manuscript both read these.  Sentence-style capitalization.
 fig-cap-general-model: 'Schematic of the general decay-rate model (Eq. 1), showing the normalized decay rate $\lambda(t)/\lambda_{bg}$ on a logarithmic axis against time after Creation for illustrative parameter values ($\lambda_c = 10^3$, $k_c = 0.1$ yr$^{-1}$, $t_c = 7/365$ yr, i.e. one week; $\lambda_F = 10^5$, $k_F = 1$ yr$^{-1}$, $k_{PF} = 0.01$ yr$^{-1}$). The rate is constant during Creation Week (too brief to resolve at this scale), relaxes toward background, steps up at the onset of the Flood (shaded), and relaxes again during and after the Flood.'
 fig-cap-age-curve: "Secular age as a function of young-earth age for the four example calibrations of Section V: Masoretic chronology (solid lines; Flood begins 4400 YBP, Ice Age ends 3500 YBP) and Septuagint chronology (dashed lines; Flood begins 5324 YBP, Ice Age ends 4200 YBP), with the Flood ending at the K-Pg boundary (blue; Examples 1 and 3) or the Neogene/Quaternary boundary (orange; Examples 2 and 4). Vertical dotted lines mark the two Flood onsets, and the thin diagonal line is the relationship with no acceleration."
+fig-cap-sediment-flux-avg: "Average sediment flux of each megasequence against Flood day, for four scenarios: (a) Masoretic chronology, Flood ends at the K-Pg boundary; (b) Masoretic, N-Q; (c) Septuagint, K-Pg; (d) Septuagint, N-Q. The area of each block is the volume of the megasequence. Insets enlarge Days 0–65. In (a) and (c) the Tejas was deposited after the Flood and is not drawn."
+fig-cap-sediment-flux-smooth: "Smoothed sediment flux against Flood day for the four scenarios. Each curve preserves the volume of every megasequence. Dotted lines mark Days 40 and 150. The inset shows the same curves on a logarithmic axis."
+fig-cap-deposition-rate-avg: "Average vertical deposition rate of each megasequence against Flood day. Each volume is divided by the area over which that megasequence is preserved, so the area of each block is its mean thickness."
+fig-cap-deposition-rate-smooth: "Smoothed vertical deposition rate against Flood day for the four scenarios. Each curve preserves the mean thickness of every megasequence. Dotted lines mark Days 40 and 150. The inset shows the same curves on a logarithmic axis."
+fig-cap-spreading-rate: "Seafloor spreading rate during the Flood for the four example calibrations of Section V, calculated from the plate reconstruction of Merdith et al. (2021). For each scenario, the upper panel shows the rate per secular year, and the lower panel shows the rate per Flood day (Eq. 17) averaged over 5-day bins. Numbers mark the three pulses described in the text (1, about 430 Ma; 2, 356 to 322 Ma; 3, 126 Ma). Dotted lines mark Day 40 and Day 150."
+fig-cap-subduction-rate: "Subduction rate during the Flood for the four example calibrations of Section V, with panels, numbers, and dotted lines as in Figure 7. Convergence on boundaries not identified as subduction zones is shown separately (pale bars); the pale lines in the upper panels show the total for all convergent boundaries."
 tbl-cap-notation: "List of model parameters and their definitions used throughout the paper."
 tbl-cap-modules: "Main modules of the CARD package."
 tbl-cap-examples: "Secular durations of the geologic periods and epochs and the corresponding young-earth durations under the four example calibrations of Section V: Masoretic chronology with the Flood ending at the K-Pg (Example 1) or Neogene/Quaternary (Example 2) boundary, and Septuagint chronology with the same two boundaries (Examples 3 and 4)."
@@ -62,7 +68,7 @@ execute:
 
 Rick R. Sanders (corresponding author), Creation Research Laboratory, USA, rick.r.sanders@gmail.com
 
-James T. Hudson, Creation Research Laboratory, USA, xyz@gmail.com
+James T. Hudson, Creation Research Laboratory, USA, jthudson@proton.me
 
 Zachary Klein, Creation Research Laboratory, USA, zak@silver-chalice.com
 
@@ -570,6 +576,7 @@ The CARDulator app can be found at https://creation-research-laboratory.github.i
 The results in this paper were produced with version 1.0.0 (archived at [Zenodo DOI]). 
 The package requires Python 3.10 or later and depends on NumPy, SciPy, Matplotlib, emcee, corner, h5py, and PyYAML.
 
+
 # V. RESULTS: EXAMPLE CALIBRATIONS
 
 ```{python}
@@ -686,34 +693,119 @@ In all four examples the Flood begins at the Precambrian–Cambrian boundary (54
 These combinations are also available as presets in the CARDulator web app, which anchors the end of the Ice Age at 12 ka rather than 11.7 ka, so its values differ slightly from those given here.
 We encourage readers to access the web app and code, and explore other examples and assumptions that may be of interest to them. 
 
-## A. Example 1: Masoretic chronology, Flood ends at the K-Pg boundary
+We illustrate the example scenarios listed below using two applications that make use of the calibrated model to estimates rates of geologic processes.
+We convert volumetric data on sedimentation and tectonic plate motions into sediment flux and tectonic fluxes through the Flood.
+
+### 1. Application 1: Sediment flux during the Flood
+
+@clareywerner2023 compiled nearly 3000 stratigraphic columns across North America, South America, Africa, Europe, and Asia, and reported the volume, surface area, and average thickness of sedimentary rock in each of the six megasequences of @sloss1963.
+We apply CARDulator to calculate the volume deposited per unit time (sediment flux) through the Flood for each of the four example scenarios.
+If megasequence $i$ has volume $V_i$, and its base and top have secular ages $T_i$ and $T_{i+1}$, the average flux is
+$$
+\bar{Q}_i = \frac{V_i}{\tau(T_i) - \tau(T_{i+1})} ,
+$$ {#eq-average-flux}
+
+where $\tau(T)$ is the young-earth age that the calibrated model assigns to secular age $T$.
+Let $g(T)$ be the volume of sediment preserved per year of secular time.
+By the chain rule, the flux at date $t$ is
+$$
+Q(t) = g\left(T(t)\right) \, \frac{\lambda(t)}{\lambda_{bg}} ,
+$$ {#eq-flux}
+
+where $T(t)$ is the secular age of sediment deposited at date $t$.
+The function $g$ is a property of the rock record, so it is the same in all four scenarios.
+Six volumes do not determine it uniquely, so we take the smoothest positive function that honors them all, by minimizing
+$$
+\int \left( \frac{d^2 \ln g}{dT^2} \right)^2 dT \quad \text{subject to} \quad \int_{T_{i+1}}^{T_i} g \, dT = V_i \quad \text{for every } i .
+$$ {#eq-pycnophylactic}
+
+This is a one-dimensional form of volume-preserving (pycnophylactic) interpolation [@tobler1979].
+
+### 2. Application 2: Tectonic flux during the Flood
+
+Our second application uses a global model of plate motions and plate boundaries that is continuous from 1000 Ma to the present [@merdithetal2021].
+We use the archived model files [@merdith2020] with the pyGPlates and GPlately software [@matheretal2024; @mulleretal2018; @mulleretal2022] to calculate three quantities at intervals of one million secular years, from 541 Ma to the present: the rate at which seafloor is created by spreading, the rate at which it is consumed by subduction, and the average speed of the continents.
+The spreading rate is the sum, over all divergent plate boundary segments, of segment length times the component of relative plate velocity perpendicular to the boundary.
+The subduction rate is the same sum over convergent segments that the model identifies as subduction zones.
+We report convergence on all other boundaries separately as "other convergence."
+It includes continental collisions, but also any subduction zones that the model does not identify as such.
+Because the surface area of the Earth is fixed, total convergence should equal spreading, and in our calculation the two differ by only 0.07 km$^2$/yr (one standard deviation) compared with a mean rate of 4.8 km$^2$/yr.
+
+The speed of the continents is the area-weighted mean over all continental blocks.
+The model is constructed in a paleomagnetic reference frame, in which rotation of the entire lithosphere cannot be distinguished from the motion of individual plates, and its documentation advises against using it to study absolute plate motions [@merdith2020].
+We therefore calculate the net rotation of the lithosphere at each time by least squares and subtract it from the plate velocities.
+
+Each quantity is a rate per year of secular time, $R(T)$.
+As with $g$ in @eq-flux, the corresponding rate at date $t$ during the Flood is
+$$
+R_F(t) = R\left(T(t)\right) \, \frac{\lambda(t)}{\lambda_{bg}} ,
+$$ {#eq-tectonic-rate}
+
+where $T(t)$ is the secular age corresponding to date $t$.
+Dividing by 365.25 gives the rate per Flood day.
+The conversion changes how quickly area is created or distance is covered, but not the total area or distance.
+We average the rates over 5-day bins, integrating $R(T)$ over the secular time that each bin spans so that area and distance are conserved.
+
+## A. Example Scenario 1: Masoretic chronology, Flood ends at the K-Pg boundary
 
 In Example 1, $\lambda(t)$ jumps at the onset of the Flood to roughly `{python} X[1]["lam"]` billion times the background decay rate, and then decays exponentially with a decay constant of about `{python} X[1]["kF"]` yr$^{-1}$, so that the excess rate halves about every `{python} X[1]["half"]` days, down to about `{python} X[1]["lam2"]` times the background rate at the end of the Flood. 
 After the Flood, the rate continues to decrease exponentially ($k_{PF} =$ `{python} X[1]["kPF"]` yr$^{-1}$) and comes within 1% of the background rate about `{python} X[1]["pct_years"]` years after the Flood (about `{python} X[1]["pct_date"]`).
 Because the decay rate is much higher early in the Flood than in its later stages, the entire Paleozoic takes only about `{python} X[1]["paleozoic"]` days, while the Cretaceous takes about `{python} X[1]["cretaceous"]` days. 
 These drastically different timescales have significant implications for the rates of sedimentation, erosion, and other geologic processes during the Flood year.
 
-## B. Example 2: Masoretic chronology, Flood ends at the Neogene/Quaternary boundary
+## B. Example Scenario 2: Masoretic chronology, Flood ends at the Neogene/Quaternary boundary
 
 Example 2 keeps the Masoretic chronology of Example 1 but moves the end of the Flood up to the N-Q boundary, so that almost the entire Phanerozoic is accommodated within the Flood year.
 $\lambda(t)$ now jumps at the onset of the Flood to roughly `{python} X[2]["lam"]` billion times the background rate and decays with a decay constant of about `{python} X[2]["kF"]` yr$^{-1}$ (the excess rate halves about every `{python} X[2]["half"]` days), down to only about `{python} X[2]["lam2"]` times the background rate at the end of the Flood.
 The post-Flood relaxation is slower than in Example 1 ($k_{PF} =$ `{python} X[2]["kPF"]` yr$^{-1}$), and the rate comes within 1% of the background rate about `{python} X[2]["pct_years"]` years after the Flood (about `{python} X[2]["pct_date"]`).
 The Paleozoic and Mesozoic together take about `{python} X[2]["palmes"]` days, while the Miocene and Pliocene epochs take `{python} X[2]["mioplio"]` days, the majority of the Flood year.
 
-## C. Example 3: Septuagint chronology, Flood ends at the K-Pg boundary
+## C. Example Scenario 3: Septuagint chronology, Flood ends at the K-Pg boundary
 
 Example 3 combines the Septuagint chronology with the K-Pg boundary of Example 1, and its Flood year closely resembles that of Example 1.
 $\lambda(t)$ jumps at the onset of the Flood to roughly `{python} X[3]["lam"]` billion times the background rate and decays with a decay constant of about `{python} X[3]["kF"]` yr$^{-1}$ (the excess rate halves about every `{python} X[3]["half"]` days), down to about `{python} X[3]["lam2"]` times the background rate at the end of the Flood; the Paleozoic takes about `{python} X[3]["paleozoic"]` days and the Cretaceous about `{python} X[3]["cretaceous"]` days.
 The difference lies after the Flood.
 The Ice Age ends `{python} X[3]["after"]` years after the Flood rather than `{python} X[1]["after"]`, so the same 66 million years of apparent age accumulate over a longer interval, the post-Flood relaxation is slower ($k_{PF} =$ `{python} X[3]["kPF"]` yr$^{-1}$), and the rate comes within 1% of the background rate about `{python} X[3]["pct_years"]` years after the Flood (about `{python} X[3]["pct_date"]`).
 
-## D. Example 4: Septuagint chronology, Flood ends at the Neogene/Quaternary boundary
+## D. Example Scenario 4: Septuagint chronology, Flood ends at the Neogene/Quaternary boundary
 
 In Example 4, $\lambda(t)$ jumps at the onset of the Flood to roughly `{python} X[4]["lam"]` billion times the background decay rate, and then decays exponentially with a decay constant of about `{python} X[4]["kF"]` yr$^{-1}$ (the excess rate halves about every `{python} X[4]["half"]` days), down to about `{python} X[4]["lam2"]` times the background rate at the end of the Flood. 
 After the Flood, the rate continues to decrease ($k_{PF} =$ `{python} X[4]["kPF"]` yr$^{-1}$) until it comes within 1% of the background rate about `{python} X[4]["pct_years"]` years after the Flood (about `{python} X[4]["pct_date"]`).
 As in Example 2, the Paleozoic and Mesozoic are highly compressed (about `{python} X[4]["palmes"]` days for both), while the Miocene and Pliocene epochs constitute the majority of the Flood year (`{python} X[4]["mioplio"]` days).
 
 Comparing the four examples, the position of the Flood/post-Flood boundary largely determines how the Flood year is divided among the geologic periods (Examples 1 and 3 are similar, as are Examples 2 and 4), whereas the time the decay rate takes to return to background depends on both the boundary and the chronology.
+
+## E. Sediment Flux through each example Flood year
+
+@fig-sediment-flux-avg shows the average flux of each megasequence, and @fig-sediment-flux-smooth shows the temporally-smoothed flux.
+In every scenario, average fluxes are highest in the first two months of the Flood.
+The four megasequences from the Sauk through the Absaroka are complete by about Day 60 if the Flood ends at the K-Pg boundary, and all five through the Zuni by about Day 60 if it ends at the N-Q boundary.
+Average fluxes in this interval are 2.9 to 5.1 million km$^3$/day for a K-Pg ending and 5.2 to 8.5 million km$^3$/day for an N-Q ending.
+A single megasequence, the Zuni (K-Pg) or the Tejas (N-Q), then occupies the remaining ten months at an average of only about 0.63 million km$^3$/day.
+
+The smoothed volume flux has two peaks.
+The first is in the opening days of the Flood, and the second is at about Day 35 (N-Q) or Day 52 (K-Pg), as the large Absaroka and Zuni volumes temporarily outweigh the falling decay rate.
+Afterward the flux declines, and after about Day 150 the decline is nearly exponential.
+By Day 40, 34 to 35% (K-Pg) or 45 to 46% (N-Q) of the sediment deposited during the Flood is in place, and by Day 150 these figures are 92 to 93% and about 98%.
+The second peak largely disappears when the flux is normalized by area (@fig-deposition-rate-avg and @fig-deposition-rate-smooth).
+The Zuni and Tejas each cover about twice the area of the Sauk, so much of the second pulse in volume reflects sediment being spread over a wider area rather than faster burial.
+The vertical deposition rate is highest in the first one to two weeks, with averages of 108 to 112 m/day (K-Pg) or 184 to 189 m/day (N-Q) for the Sauk and Tippecanoe.
+It falls to about 40 m/day (K-Pg) or 75 m/day (N-Q) by Day 40, and to about 7 m/day (K-Pg) or 3 m/day (N-Q) by Day 150.
+In the vertical rate, only a very slight second peak remains for an N-Q ending, and none for a K-Pg ending.
+
+
+## F. Tectonic Flux through each example Flood year
+
+@fig-spreading-rate and @fig-subduction-rate show the spreading and subduction rate.
+In every scenario tectonic activity is greatest in the first two weeks of the Flood before declining by orders of magnitude.
+The spreading rate reaches 52 to 54 million km$^2$/day if the Flood ends at the K-Pg boundary and 82 to 83 million km$^2$/day if it ends at the N-Q boundary.
+By Day 150 it has fallen to about 1.4 and 0.3 million km$^2$/day, respectively.
+By Day 40, 64 to 65% (K-Pg) or 76 to 77% (N-Q) of the seafloor created during the Flood is in place, and by Day 150 these figures are 97% and more than 99%.
+Three pulses are superimposed on this decline (numbered in the figures).
+If the Flood ends at the K-Pg boundary, they occur at about Day 11, Days 20 to 26, and Days 84 to 86; if it ends at the N-Q boundary, they occur at about Day 6, Days 12 to 15, and Day 41.
+Subduction follows a similar pattern to spreading, but with lower rates early in the Flood.
+With net rotation removed, the average subduction speed peaks at 740 to 760 km/day (K-Pg) or about 1,060 km/day (N-Q), equivalent to 9 to 12 m/s, and falls to about 12 or 2 km/day by Day 150.
+
 
 # VI. DISCUSSION
 
@@ -775,7 +867,43 @@ The examples we have shown illustrate how the conversion between young-earth age
 In addition, the flexibility of the framework and the CARD software package allows for a wide range of assumptions and matched date pairs to be tested by many creation researchers, allowing for many different scenarios and datasets to be explored beyond what we can do individually. 
 We hope that the tool will be useful for the creation research community and that it will help to advance our understanding of the implications of accelerated decay for young-earth creation studies.
 
-## D. Future work
+<!-- UPDATE: new Discussion subsection on sediment and tectonic flux (CHECK: Johns 2022 has no reference entry in the Word file and is left as plain text; typos "Floodwater' ascension" and "particulary" are carried over as written; the Day 230 peak described below is not described in the Results or visible in Figures 3-8) -->
+
+## D. Sediment and tectonic flux through the Flood year
+
+CARD provides a unique opportunity to transform mainstream datasets into a young-age framework.
+We illustrate this using sediment and tectonic flux, two fundamental processes to understanding the Flood year.
+In both cases, we see that Flood activity is heavily front-loaded.
+Half of all seafloor spreading during the Flood is complete by about Day 27 (K-Pg) or Day 18 (N-Q), and by Day 40 about 64 to 77% of the seafloor and 34 to 46% of the sediment is in place.
+Less than 3% of the spreading and 1 to 8% of the sedimentation remain after Day 150.
+This gives the appearance that most of the geologic work (in terms of sedimentation and tectonics) of the Flood is completed during the Floodwater' ascension.
+The transformation is partially an artifact of the assumed model.
+Acceleration steadily declines from the initiation of the Flood, but under different scenarios [e.g., @mogk2020] this chronology may not be shared.
+
+Due to its construction, CARD itself cannot answer the question of whether the Flood waters peaked near Day 40 [@johns2022] or near Day 150 [@johnsonclarey2021; @clareywerner2023].
+However, we note that, across scenarios, sedimentation and tectonic fluxes peak around Day 40.
+Some tectonic flux proxies also have an additional peak around Day 230 around the time that Noah observed mountains (Day 224, Genesis 8:5).
+No such feature was assumed within the CARD model and is not encoded in the model itself, yet its appearance in the transformed data encourages additional work.
+
+We can also compare these trends to physical models of the Flood.
+Catastrophic plate tectonics [@austinetal1994; @baumgardner2003] proposes that plates moved at speeds of meters per second.
+The peak average subduction rate in Application 2 is between 9 to 12 m/s. 
+This number is reached even though CARD contains no information about plate dynamics; it is based simply on the secular rates converted to young-earth rates through the calibration.
+In the three-dimensional model of @baumgardner1994, peak speeds at 100 km depth increased from 0.4 to 1.0 m/s over the first 50 days as runaway subduction developed, whereas in our examples plate speeds decrease from near the onset of the Flood.
+@baumgardner2018 later modeled runaway subduction with an assumed 2.0 m/s.
+The proposed CARD scenarios independently arrive near expected tectonic rates.
+
+Finally, we find that the four example scenarios are remarkably similar in their overall trends despite differing in scale.
+Changing the chronology alters the cumulative fraction of spreading complete on any given day by less than 2 percentage points.
+In contrast, changing the Flood/post-Flood boundary alters it by at most 17.
+Despite rates differing, each example shares a similar sequence of events: an initial surge, two later pulses in plate motion and one in sedimentation, and a long decline.
+This implies that despite the perceived differences between Flood boundary models, the majority of the Flood chronology may be largely shared across models.
+This indicates to us that the broad strokes of the Flood chronology might still be determined even without a decided post-Flood boundary.
+The primary influence of the choice of boundary becomes apparent in the scale of geologic processes, particulary in the early post-Flood.
+If the Flood ends at the K-Pg boundary, the Tejas is entirely post-Flood, and its 191 million km$^3$ accumulate over about 320 years (Masoretic) or 400 years (Septuagint), at an average of roughly 1,300 to 1,600 km$^3$/day.
+
+
+## E. Future work
 
 In this study we have presented a framework and software package to convert between secular and young-earth ages given a particular set of assumptions.
 There are several areas that should be further explored in future work.
@@ -812,8 +940,12 @@ The AI model is not an author of this work.
 
 # REFERENCES {.unnumbered}
 
+<!-- UPDATE: new references cited; append references_additions.bib to references.bib. Entries from the Word file: austinetal1994, baumgardner2003, clareywerner2023, matheretal2024, merdith2020, merdithetal2021, mulleretal2018, sloss1963, tobler1979. (CHECK: Müller et al. 2022 was added to the Word reference list but is never cited, so it will not print. Baumgardner 1994, Baumgardner 2018, and Johnson and Clarey 2021 were cited without entries; the ones supplied are looked up and need confirming.) -->
+
 ::: {#refs}
 :::
+
+<!-- END UPDATE -->
 
 # APPENDIX A: CARD SOFTWARE PACKAGE {.unnumbered}
 
@@ -978,6 +1110,19 @@ Figure 1. {{< meta fig-cap-general-model >}}
 
 Figure 2. {{< meta fig-cap-age-curve >}}
 
+Figure 3. {{< meta fig-cap-sediment-flux-avg >}}
+
+Figure 4. {{< meta fig-cap-sediment-flux-smooth >}}
+
+Figure 5. {{< meta fig-cap-deposition-rate-avg >}}
+
+Figure 6. {{< meta fig-cap-deposition-rate-smooth >}}
+
+Figure 7. {{< meta fig-cap-spreading-rate >}}
+
+Figure 8. {{< meta fig-cap-subduction-rate >}}
+
+
 # TABLE CAPTIONS {.unnumbered}
 
 Table 1. {{< meta tbl-cap-notation >}}
@@ -1046,6 +1191,22 @@ ax.legend(loc="upper left", frameon=False)
 plt.show()
 ```
 
+<!-- UPDATE: new Figures 3-8, as static images extracted from the Word file (CHECK: the Masoretic panels and curves in Figures 3-6 need regenerating: they use the old Ice Age end date of 2556 YBP, not 3500 YBP, and disagree with the text; e.g. Fig. 3a gives 673 yr for the Tejas and the text gives about 320) -->
+
+![{{< meta fig-cap-sediment-flux-avg >}}](figures/sediment_flux_avg.png){#fig-sediment-flux-avg width=6in}
+
+![{{< meta fig-cap-sediment-flux-smooth >}}](figures/sediment_flux_smooth.png){#fig-sediment-flux-smooth width=6in}
+
+![{{< meta fig-cap-deposition-rate-avg >}}](figures/deposition_rate_avg.png){#fig-deposition-rate-avg width=6in}
+
+![{{< meta fig-cap-deposition-rate-smooth >}}](figures/deposition_rate_smooth.png){#fig-deposition-rate-smooth width=6in}
+
+![{{< meta fig-cap-spreading-rate >}}](figures/spreading_rate.png){#fig-spreading-rate width=6in}
+
+![{{< meta fig-cap-subduction-rate >}}](figures/subduction_rate.png){#fig-subduction-rate width=6in}
+
+<!-- END UPDATE -->
+
 # TABLES {.unnumbered}
 
 | Symbol | Meaning | Dimensions |
@@ -1101,3 +1262,5 @@ for name, _, _, secular in GEOLOGIC_UNITS:
     rows.append(f"| {name} | {secular} | " + " | ".join(cells) + " |")
 Markdown("\n".join(rows))
 ```
+
+
