@@ -163,6 +163,52 @@ def test_fossil_ranges_need_only_the_stdlib():
     assert out == "split 2"
 
 
+def test_gridded_occurrences_need_only_the_stdlib():
+    """
+    card.grid sits above card.ranges, so it inherits the same rule.
+
+    Parse a dataset, grid it, aggregate it and map the result, with numpy and
+    scipy unimportable. The point is that adding a layer above the range
+    engine did not quietly add a numerical dependency under it.
+    """
+    out = run_snippet("""
+        import sys
+
+        class Blocked:
+            def find_spec(self, name, path=None, target=None):
+                if name.split('.')[0] in ('numpy', 'scipy'):
+                    raise ImportError(f'{name} is blocked by this test')
+                return None
+
+        sys.meta_path.insert(0, Blocked())
+
+        from card.calibrate import solve_flood_rate
+        from card.chronology import Chronology
+        from card.grid import parse_occurrences, intervals_for_cells
+        from card.ranges import map_intervals, window_for
+        chronology = Chronology()
+        model = solve_flood_rate(pre_flood_secular_age=541e6,
+                                 post_flood_secular_age=66e6,
+                                 ice_age_secular_age=12000.0,
+                                 chronology=chronology).model
+        dataset = parse_occurrences({
+            'schema': 'card.occurrences/1', 'label': 'x', 'unit': 'Ma',
+            'cell_degrees': 2,
+            'occurrences': [
+                {'id': 'o1', 'taxon': 'Aa one', 'lat': 0.5, 'lng': 20.5,
+                 'early': 20, 'late': 15, 'label': 'AFR'},
+                {'id': 'o2', 'taxon': 'Aa one', 'lat': 1.5, 'lng': 21.5,
+                 'early': 10, 'late': 5, 'label': 'AFR'},
+                {'id': 'o3', 'taxon': 'Bb two', 'lat': 40.5, 'lng': -100.5,
+                 'early': 2.58, 'late': 0.0117, 'label': 'NOA'}]})
+        intervals = intervals_for_cells(dataset)
+        mapped = map_intervals(model, chronology, intervals)
+        window = window_for(mapped, chronology)
+        print(len(intervals), window.layout, len(dataset.cells()))
+    """)
+    assert out == "2 post_flood 2"
+
+
 def test_fitter_access_does_not_load_emcee_or_h5py():
     """The fitter's heavy dependencies are imported inside the methods that
     need them, so holding a reference to MCMCFitter costs nothing."""

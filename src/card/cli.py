@@ -1,7 +1,7 @@
 """
 Command-line entry point: ``card <command> ...``.
 
-Six commands, all of which are thin wrappers over the package API:
+Seven commands, all of which are thin wrappers over the package API:
 
     card init myrun.yaml        write a starter run config to edit
     card fit myrun.yaml         run the MCMC a config file describes
@@ -9,6 +9,9 @@ Six commands, all of which are thin wrappers over the package API:
     card series myrun.yaml      write the calibrated time series as CSV
     card ranges data.json --config myrun.yaml
                                 map fossil ranges through it, as CSV
+    card grid occs.json --config myrun.yaml
+                                grid point occurrences into cells and map
+                                each cell's first appearance, as CSV
     card schema                 print the parameter/chronology JSON schema
 
 ``card fit`` is the config-driven form of `examples/run_card_mcmc.py`: it
@@ -109,6 +112,39 @@ def _build_parser() -> argparse.ArgumentParser:
     ranges.add_argument("--generated", default=None,
                         help="ISO 8601 timestamp for the header (default: "
                              "now); fixing it makes the file reproducible")
+
+    from .grid import CSV_TABLES as GRID_TABLES
+
+    grid = subparsers.add_parser(
+        "grid",
+        help="grid point occurrences into cells, map each cell's first "
+             "appearance through a config's calibration, and write the "
+             "arrivals, their rate bins or the per-region summary as CSV")
+    grid.add_argument(
+        "dataset",
+        help="a card.occurrences/1 .json file; the bundled one is "
+             "analysis/data/proboscidea-occs.json in the repository")
+    grid.add_argument("--config", required=True,
+                      help="run config whose constraints set the calibration")
+    grid.add_argument("--policy", choices=POLICIES, default=POLICIES[0],
+                      help="how a range is read off its two brackets "
+                           f"(default: {POLICIES[0]})")
+    grid.add_argument("--table", choices=GRID_TABLES, default=GRID_TABLES[0],
+                      help="one row per (taxon, cell) pair, its rate bins, "
+                           f"or the per-region summary (default: "
+                           f"{GRID_TABLES[0]})")
+    grid.add_argument("--degrees", type=float, default=None,
+                      help="cell size in degrees (default: the dataset's "
+                           "own cell_degrees)")
+    grid.add_argument("--min-occurrences", type=int, default=1,
+                      dest="min_occurrences",
+                      help="drop cells resting on fewer occurrences than "
+                           "this (default: 1, keep every cell)")
+    grid.add_argument("-o", "--output",
+                      help="write here instead of standard output")
+    grid.add_argument("--generated", default=None,
+                      help="ISO 8601 timestamp for the header (default: "
+                           "now); fixing it makes the file reproducible")
 
     schema = subparsers.add_parser(
         "schema", help="print the model parameter spec as JSON Schema")
@@ -337,6 +373,25 @@ def _run_series(args) -> int:
     return 0
 
 
+def _timestamp(text):
+    """``--generated`` as a timezone-aware datetime, or None for now.
+
+    Shared by `card ranges` and `card grid`, so fixing the timestamp means
+    the same thing in both and either file is reproducible.
+    """
+    from datetime import datetime, timezone
+
+    if not text:
+        return None
+    try:
+        stamp = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    except ValueError:
+        raise ValueError(
+            f"--generated must be an ISO 8601 time such as "
+            f"2026-12-07T12:00:00Z, got {text!r}") from None
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=timezone.utc)
+
+
 # ------------------------------------------------------------------ ranges
 def _run_ranges(args) -> int:
     """
@@ -346,23 +401,10 @@ def _run_ranges(args) -> int:
     and `card.ranges.to_csv` -- the function behind the web app's fossil-rate
     download -- for the bytes.
     """
-    from datetime import datetime, timezone
-
     from .ranges import load_dataset, to_csv
     from .series import SeriesConstraint
 
-    generated = None
-    if args.generated:
-        try:
-            generated = datetime.fromisoformat(
-                args.generated.replace("Z", "+00:00"))
-        except ValueError:
-            raise ValueError(
-                f"--generated must be an ISO 8601 time such as "
-                f"2026-12-07T12:00:00Z, got {args.generated!r}") from None
-        if generated.tzinfo is None:
-            generated = generated.replace(tzinfo=timezone.utc)
-
+    generated = _timestamp(args.generated)
     dataset = load_dataset(args.dataset)
     config = RunConfig.from_file(args.config)
     result = config.solve_exactly()
@@ -398,6 +440,55 @@ def _run_ranges(args) -> int:
     return 0
 
 
+# -------------------------------------------------------------------- grid
+def _run_grid(args) -> int:
+    """
+    Solve exactly, grid and map a dataset, then write the CSV.
+
+    The same path as `card ranges` one layer down: `RunConfig.solve_exactly`
+    for the model, and `card.grid.to_csv` -- the function behind the static
+    page -- for the bytes.
+    """
+    from .grid import load_occurrences, to_csv
+    from .series import SeriesConstraint
+
+    dataset = load_occurrences(args.dataset)
+    config = RunConfig.from_file(args.config)
+    result = config.solve_exactly()
+    ordered = sorted(config.constraints,
+                     key=lambda c: c.young_age, reverse=True)
+
+    text = to_csv(
+        result.model,
+        config.chronology,
+        dataset,
+        policy=args.policy,
+        table=args.table,
+        degrees=args.degrees,
+        min_occurrences=args.min_occurrences,
+        constraints=[
+            SeriesConstraint(
+                label=c.label or f"{c.young_age:g} YBP",
+                true_age=c.young_age,
+                secular_age=c.secular_age,
+                residual=residual,
+            )
+            for c, residual in zip(ordered, result.residuals)
+        ],
+        description=(f"card grid {os.path.basename(args.dataset)} "
+                     f"--config {os.path.basename(args.config)}"),
+        generated=_timestamp(args.generated),
+    )
+
+    if args.output:
+        with open(args.output, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+        print(f"wrote {args.output}", file=sys.stderr)
+    else:
+        sys.stdout.write(text)
+    return 0
+
+
 # ------------------------------------------------------------------ schema
 def _run_schema(args) -> int:
     if args.chronology:
@@ -419,6 +510,7 @@ _COMMANDS = {
     "calibrate": _run_calibrate,
     "series": _run_series,
     "ranges": _run_ranges,
+    "grid": _run_grid,
     "schema": _run_schema,
 }
 

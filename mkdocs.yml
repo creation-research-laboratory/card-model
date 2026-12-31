@@ -105,6 +105,7 @@ nav:
       - 1. Forward and inverse ages: tutorials/forward-inverse.md
       - 2. Fitting the model to dates: tutorials/fitting.md
   - Run configs and CLI: cli.md
+  - Proboscidean migration: proboscidea-migration.md
   - Figure gallery: gallery.md
   - API reference:
       - card.models: api/models.md
@@ -114,6 +115,7 @@ nav:
       - card.calibrate: api/calibrate.md
       - card.series: api/series.md
       - card.ranges: api/ranges.md
+      - card.grid: api/grid.md
       - card.inference: api/inference.md
       - card.plotting: api/plotting.md
       - card.config: api/config.md

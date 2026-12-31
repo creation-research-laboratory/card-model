@@ -1,0 +1,42 @@
+{
+  "$comment": [
+    "Occurrence datasets fetched by fetch_pbdb_occurrences.py, one entry per",
+    "card.occurrences/1 file in analysis/data/.",
+    "",
+    "`taxon_id` is mandatory and is what the fetch uses: PBDB holds homonyms,",
+    "and `base_name=Proboscidea` returns Hemiptera insects, which have more",
+    "occurrences than the mammals. `taxon_name` and `class` are checked against",
+    "the id, so a mistyped id fails instead of silently fetching the homonym.",
+    "",
+    "`continents` are PBDB's own codes, and each is fetched as its own request",
+    "so that the continent is a recorded fact per occurrence rather than",
+    "something this tool derives from a country code. Note that NOA includes",
+    "Central America, ASI includes the Arabian peninsula, and EUR includes",
+    "European Russia -- so the ASI/EUR line runs down the Urals, not around",
+    "the Mediterranean. The NOA/SOA line is the Panama isthmus, which is the",
+    "one continental boundary proboscideans are known to have crossed late",
+    "and once: the Great American Biotic Interchange.",
+    "",
+    "`basis_excluded` lists PBDB latlng_basis codes to drop. 'P' is",
+    "'based on political unit' -- a coordinate derived from a province, whose",
+    "stated precision means nothing for a 2-degree cell. Unknown basis is kept:",
+    "533 of Africa's 679 species-rank rows have none, so dropping it would",
+    "delete most of the continent. See proboscidea_migration_plan.md section 2.2.",
+    "",
+    "`cell_degrees` is the dataset's declared intent, not a derived statistic.",
+    "card.grid is the only code that turns a coordinate into a cell, so no",
+    "cell-derived count appears in the dataset file."
+  ],
+  "datasets": {
+    "proboscidea": {
+      "label": "Proboscidea",
+      "taxon_id": "txn:43230",
+      "taxon_name": "Proboscidea",
+      "class": "Mammalia",
+      "rank": "species",
+      "continents": ["AFR", "ASI", "EUR", "NOA", "SOA"],
+      "basis_excluded": ["P"],
+      "cell_degrees": 2
+    }
+  }
+}

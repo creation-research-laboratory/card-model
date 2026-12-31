@@ -21,6 +21,7 @@ Layout::
     card.calibrate   — deterministic solves from matched date pairs
     card.series      — calibrated time series and their CSV
     card.ranges      — FAD/LAD ranges mapped, windowed and binned
+    card.grid        — point occurrences gridded into cells, as ranges
     card.inference   — Bayesian fitting with emcee (HDF5 results)
     card.plotting    — figure generation (matplotlib)
 
@@ -99,6 +100,21 @@ _EXPORTS = {
     "rate_bins": "card.ranges",
     "suggest_scale": "card.ranges",
     "window_for": "card.ranges",
+    # gridded point occurrences (card.ranges one layer down)
+    "Cell": "card.grid",
+    "CellArrival": "card.grid",
+    "Frame": "card.grid",
+    "Occurrence": "card.grid",
+    "OccurrenceDataset": "card.grid",
+    "RegionArrivals": "card.grid",
+    "arrival_bins": "card.grid",
+    "cell_for": "card.grid",
+    "cell_frames": "card.grid",
+    "first_arrival_by_label": "card.grid",
+    "intervals_for_cells": "card.grid",
+    "load_occurrences": "card.grid",
+    "map_arrivals": "card.grid",
+    "parse_occurrences": "card.grid",
     "solve_flood_only": "card.calibrate",
     "solve_lambda_F": "card.calibrate",
     # plotting (matplotlib)
@@ -170,6 +186,22 @@ if TYPE_CHECKING:  # pragma: no cover
         rate_bins,
         suggest_scale,
         window_for,
+    )
+    from .grid import (
+        Cell,
+        CellArrival,
+        Frame,
+        Occurrence,
+        OccurrenceDataset,
+        RegionArrivals,
+        arrival_bins,
+        cell_for,
+        cell_frames,
+        first_arrival_by_label,
+        intervals_for_cells,
+        load_occurrences,
+        map_arrivals,
+        parse_occurrences,
     )
     from .config import (
         Constraint,
