@@ -867,8 +867,6 @@ The examples we have shown illustrate how the conversion between young-earth age
 In addition, the flexibility of the framework and the CARD software package allows for a wide range of assumptions and matched date pairs to be tested by many creation researchers, allowing for many different scenarios and datasets to be explored beyond what we can do individually. 
 We hope that the tool will be useful for the creation research community and that it will help to advance our understanding of the implications of accelerated decay for young-earth creation studies.
 
-<!-- UPDATE: new Discussion subsection on sediment and tectonic flux (CHECK: Johns 2022 has no reference entry in the Word file and is left as plain text; typos "Floodwater' ascension" and "particulary" are carried over as written; the Day 230 peak described below is not described in the Results or visible in Figures 3-8) -->
-
 ## D. Sediment and tectonic flux through the Flood year
 
 CARD provides a unique opportunity to transform mainstream datasets into a young-age framework.
@@ -940,12 +938,8 @@ The AI model is not an author of this work.
 
 # REFERENCES {.unnumbered}
 
-<!-- UPDATE: new references cited; append references_additions.bib to references.bib. Entries from the Word file: austinetal1994, baumgardner2003, clareywerner2023, matheretal2024, merdith2020, merdithetal2021, mulleretal2018, sloss1963, tobler1979. (CHECK: Müller et al. 2022 was added to the Word reference list but is never cited, so it will not print. Baumgardner 1994, Baumgardner 2018, and Johnson and Clarey 2021 were cited without entries; the ones supplied are looked up and need confirming.) -->
-
 ::: {#refs}
 :::
-
-<!-- END UPDATE -->
 
 # APPENDIX A: CARD SOFTWARE PACKAGE {.unnumbered}
 
@@ -1191,21 +1185,17 @@ ax.legend(loc="upper left", frameon=False)
 plt.show()
 ```
 
-<!-- UPDATE: new Figures 3-8, as static images extracted from the Word file (CHECK: the Masoretic panels and curves in Figures 3-6 need regenerating: they use the old Ice Age end date of 2556 YBP, not 3500 YBP, and disagree with the text; e.g. Fig. 3a gives 673 yr for the Tejas and the text gives about 320) -->
+![{{< meta fig-cap-sediment-flux-avg >}}](figures/sediment_flux.png){#fig-sediment-flux-avg width=6in}
 
-![{{< meta fig-cap-sediment-flux-avg >}}](figures/sediment_flux_avg.png){#fig-sediment-flux-avg width=6in}
+![{{< meta fig-cap-sediment-flux-smooth >}}](figures/sediment_flux_curves_day40_day150.png){#fig-sediment-flux-smooth width=6in}
 
-![{{< meta fig-cap-sediment-flux-smooth >}}](figures/sediment_flux_smooth.png){#fig-sediment-flux-smooth width=6in}
+![{{< meta fig-cap-deposition-rate-avg >}}](figures/deposition_rate_blocks.png){#fig-deposition-rate-avg width=6in}
 
-![{{< meta fig-cap-deposition-rate-avg >}}](figures/deposition_rate_avg.png){#fig-deposition-rate-avg width=6in}
+![{{< meta fig-cap-deposition-rate-smooth >}}](figures/deposition_rate_curves.png){#fig-deposition-rate-smooth width=6in}
 
-![{{< meta fig-cap-deposition-rate-smooth >}}](figures/deposition_rate_smooth.png){#fig-deposition-rate-smooth width=6in}
+![{{< meta fig-cap-spreading-rate >}}](figures/Fig8_spreading_rate.png){#fig-spreading-rate width=6in}
 
-![{{< meta fig-cap-spreading-rate >}}](figures/spreading_rate.png){#fig-spreading-rate width=6in}
-
-![{{< meta fig-cap-subduction-rate >}}](figures/subduction_rate.png){#fig-subduction-rate width=6in}
-
-<!-- END UPDATE -->
+![{{< meta fig-cap-subduction-rate >}}](figures/Fig9_subduction_rate.png){#fig-subduction-rate width=6in}
 
 # TABLES {.unnumbered}
 
