@@ -798,9 +798,7 @@ The vertical deposition rate is highest in the first one to two weeks, with aver
 It falls to about 40 m/day (K-Pg) or 75 m/day (N-Q) by Day 40, and to about 7 m/day (K-Pg) or 3 m/day (N-Q) by Day 150.
 In the vertical rate, only a very slight second peak remains for an N-Q ending, and none for a K-Pg ending.
 
-<!-- UPDATE: new Results subsection on tectonic flux (CHECK: second subsection lettered "E."; and "average subduction speed" below appears to be the average continental speed, the quantity defined in Application 2 and cited in the Discussion) -->
-
-## E. Tectonic Flux through each example Flood year
+## F. Tectonic Flux through the Flood year
 
 @fig-spreading-rate and @fig-subduction-rate show the spreading and subduction rate.
 In every scenario tectonic activity is greatest in the first two weeks of the Flood before declining by orders of magnitude.
@@ -812,7 +810,6 @@ If the Flood ends at the K-Pg boundary, they occur at about Day 11, Days 20 to 2
 Subduction follows a similar pattern to spreading, but with lower rates early in the Flood.
 With net rotation removed, the average subduction speed peaks at 740 to 760 km/day (K-Pg) or about 1,060 km/day (N-Q), equivalent to 9 to 12 m/s, and falls to about 12 or 2 km/day by Day 150.
 
-<!-- END UPDATE -->
 
 # VI. DISCUSSION
 
@@ -1194,21 +1191,18 @@ ax.legend(loc="upper left", frameon=False)
 plt.show()
 ```
 
-<!-- UPDATE: new Figures 3-8, as static images extracted from the Word file (CHECK: the Masoretic panels and curves in Figures 3-6 need regenerating: they use the old Ice Age end date of 2556 YBP, not 3500 YBP, and disagree with the text; e.g. Fig. 3a gives 673 yr for the Tejas and the text gives about 320) -->
+![{{< meta fig-cap-sediment-flux-avg >}}](figures/sediment_flux.png){#fig-sediment-flux-avg width=6in}
 
-![{{< meta fig-cap-sediment-flux-avg >}}](figures/sediment_flux_avg.png){#fig-sediment-flux-avg width=6in}
+![{{< meta fig-cap-sediment-flux-smooth >}}](figures/sediment_flux_curves_day40_day150.png){#fig-sediment-flux-smooth width=6in}
 
-![{{< meta fig-cap-sediment-flux-smooth >}}](figures/sediment_flux_smooth.png){#fig-sediment-flux-smooth width=6in}
+![{{< meta fig-cap-deposition-rate-avg >}}](figures/deposition_rate_blocks.png){#fig-deposition-rate-avg width=6in}
 
-![{{< meta fig-cap-deposition-rate-avg >}}](figures/deposition_rate_avg.png){#fig-deposition-rate-avg width=6in}
+![{{< meta fig-cap-deposition-rate-smooth >}}](figures/deposition_rate_curves.png){#fig-deposition-rate-smooth width=6in}
 
-![{{< meta fig-cap-deposition-rate-smooth >}}](figures/deposition_rate_smooth.png){#fig-deposition-rate-smooth width=6in}
+![{{< meta fig-cap-spreading-rate >}}](figures/Fig8_spreading_rate.png){#fig-spreading-rate width=6in}
 
-![{{< meta fig-cap-spreading-rate >}}](figures/spreading_rate.png){#fig-spreading-rate width=6in}
+![{{< meta fig-cap-subduction-rate >}}](figures/Fig9_subduction_rate.png){#fig-subduction-rate width=6in}
 
-![{{< meta fig-cap-subduction-rate >}}](figures/subduction_rate.png){#fig-subduction-rate width=6in}
-
-<!-- END UPDATE -->
 
 # TABLES {.unnumbered}
 
